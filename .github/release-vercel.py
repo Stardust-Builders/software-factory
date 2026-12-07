@@ -61,7 +61,9 @@ def changes_since(deployment, sha):
         return None
     if not re.fullmatch(r"[a-f0-9]{40}", deployed_sha):
         raise RuntimeError("Invalid production commit in Vercel deployment metadata")
-    run("git", "cat-file", "-e", deployed_sha + "^{commit}")
+    if subprocess.run(("git", "cat-file", "-e", deployed_sha + "^{commit}"), cwd=ROOT).returncode:
+        summary(f"Production commit `{deployed_sha[:7]}` is not in this repository's history; releasing all targets.")
+        return None
     return run("git", "diff", "--name-only", "-z", deployed_sha, sha, "--", capture=True).split("\0")[:-1]
 
 
