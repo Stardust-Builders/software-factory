@@ -1,0 +1,7 @@
+{
+  "name": "proof-src",
+  "private": true,
+  "type": "module",
+  "scripts": { "generate": "node generate.mjs" },
+  "dependencies": { "ffmpeg-static": "^5.2.0", "playwright-core": "^1.49.0" }
+}

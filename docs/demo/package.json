@@ -1,0 +1,15 @@
+{
+  "name": "stardust-factory-demo",
+  "private": true,
+  "type": "module",
+  "description": "Scripted Control Room demo recording (README hero)",
+  "scripts": {
+    "serve": "node server.mjs",
+    "record": "node record.mjs",
+    "shots": "node shots.mjs"
+  },
+  "dependencies": {
+    "ffmpeg-static": "^5.2.0",
+    "playwright-core": "^1.49.0"
+  }
+}

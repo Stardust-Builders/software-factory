@@ -1,0 +1,47 @@
+<!doctype html><meta charset="utf-8"><title>Connect (before)</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+.wrap{position:absolute;left:72px;top:40px;width:900px}
+.sub{color:var(--mut);margin-top:10px;max-width:70ch}
+.box{margin-top:22px;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow-sm);padding:20px 22px;position:relative}
+.bh{display:flex;align-items:center;gap:10px;margin-bottom:12px}.bh b{font-size:15px;font-weight:600}.bh .sp{flex:1}
+pre{padding:14px 16px;border-radius:12px;background:#f3eee5;border:1px solid #ece5d9;font:400 12.5px/1.6 var(--mono);color:var(--ink-2);white-space:pre-wrap;height:226px;overflow:hidden}
+.fade{position:absolute;left:1px;right:1px;bottom:1px;height:56px;background:linear-gradient(rgba(243,238,229,0),#f3eee5);border-radius:0 0 12px 12px}
+.row{display:flex;align-items:center;gap:14px;margin-top:16px}
+.row .btn-primary{padding:0 26px}
+.cg{position:relative;width:15px;height:15px;display:inline-block}.cg i{position:absolute;width:10px;height:10px;border:1.6px solid currentColor;border-radius:3px}.cg i:first-child{left:0;top:0;opacity:.6}.cg i:last-child{right:0;bottom:0}
+.hint{font-size:12.5px;color:var(--mut)}
+.notes{margin-top:14px;display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.n{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 18px;font-size:13px;color:var(--body)}
+.n h3{font:600 13px var(--sans);color:var(--ink);margin-bottom:8px}
+.n ol,.n ul{padding-left:18px;display:grid;gap:4px;line-height:1.45}
+.n code{font:12px var(--mono);background:#f3eee5;padding:1px 5px;border-radius:5px}
+.warn{margin-top:14px;display:flex;gap:10px;background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:12px;padding:11px 16px;font-size:13px;color:#6b3d09}
+.links{margin-top:12px;display:flex;gap:18px;font-size:13px;color:var(--acc-ink);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--acc-line)}
+</style>
+<aside class="side"></aside>
+<main class="main"><div class="wrap">
+<h1>Connect an app</h1>
+<p class="sub">Copy this prompt and paste it into any AI app you use. The app reads it and tries to set Spaces up for itself, using the steps it finds below.</p>
+<div class="box">
+ <div class="bh"><b>Setup prompt</b><span class="badge badge-acc">Works with most apps</span><span class="sp"></span><span class="hint">1,847 characters</span></div>
+<div style="position:relative"><pre>Set up Spaces, my shared memory across AI apps, in this app. Do these steps in order:
+
+If you can't connect to remote MCP servers, say so in one sentence and stop. Don't offer workarounds.
+
+1. Connect the Spaces MCP server: https://mcp.spacesmem.com/mcp (Streamable HTTP, sign-in with OAuth, no API key). If it needs sign-in and you can start that yourself (for example with an authenticate tool for Spaces), do it and give me the sign-in link right here, then wait for me to sign in. If you're Claude Code and Spaces isn't loaded, first ask me to add the connector at claude.ai in Settings → Connectors and sign in to Claude Code with the same Claude account. Only if none of that works, tell me the exact clicks to make in this app; per-app details are at https://spacesmem.com/connect.txt
+2. Call get_context to see what Spaces already has, and confirm my name with me.
+3. Add the block below to your custom instructions (or memory) so you use Spaces every time.
+   - ChatGPT. Settings → Personalization → Custom instructions.
+   - Claude. Settings → Your Claude → personal preferences.
+   - Grok. Settings → Customize → Custom Instructions.</pre><div class="fade"></div></div>
+ <div class="row"><button class="btn btn-primary btn-lg"><span class="cg"><i></i><i></i></span>Copy prompt</button><span class="hint">Then paste it into a new chat in Claude, ChatGPT, Grok, or any app that supports MCP.</span></div>
+</div>
+<div class="notes">
+ <div class="n"><h3>If the app doesn't set itself up</h3><ol><li>Open the app's settings and look for Connectors, Plugins or Custom MCP.</li><li>Add a server named <code>Spaces</code> with the server URL.</li><li>Choose OAuth, then sign in with your Spaces email.</li><li>Paste the custom instruction in the app's preferences.</li></ol></div>
+ <div class="n"><h3>Server details</h3><ul><li>Server URL: <code>https://mcp.spacesmem.com/mcp</code></li><li>Transport: Streamable HTTP</li><li>Auth: OAuth, no API key</li><li>Claude Code: <code>claude mcp add --transport http spaces …</code></li></ul></div>
+</div>
+<div class="warn"><b style="white-space:nowrap">Heads up.</b><span>Phones: the Claude and ChatGPT apps can't add connectors. Paste the link into your phone's browser instead, then come back to the app.</span></div>
+<div class="links"><span>View connect.txt</span><span>Claude Code one-liner</span><span>Troubleshooting</span></div>
+</div></main>
+<script src="partials.js"></script>
