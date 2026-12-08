@@ -22,7 +22,7 @@ Delegate features, maximize your tokens, and ship with proof that things actuall
 
 <br>
 
-## 🌀 Building with AI is messy
+## 🌀 Solo building with AI is messy
 
 - 🔀 **Agent juggling.** Three subscriptions, twelve sessions, lost context.
 - 🔋 **Token anxiety.** Hit your 5-hour limit. Switch agents. Repeat.
