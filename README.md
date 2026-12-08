@@ -22,7 +22,7 @@ Delegate features, maximize your tokens, and ship with proof that things actuall
 
 <br>
 
-## 🌀 The solo builder's reality
+## 🌀 Building with AI is messy
 
 - 🔀 **Agent juggling.** Three subscriptions, twelve sessions, lost context.
 - 🔋 **Token anxiety.** Hit your 5-hour limit. Switch agents. Repeat.
@@ -31,7 +31,7 @@ Delegate features, maximize your tokens, and ship with proof that things actuall
 - 📜 **Review fatigue.** 300 lines of diff. Does the button work?
 - 🩶 **Too little fun.** Everything feels so gray.
 
-## ✨ A better way to build
+## ✨ It doesn't have to be
 
 - 🎬 **Proof, not promises.** See it work before you ship it.
 - 🔋 **Every token counts.** Queue at night, wake up to results.
