@@ -182,7 +182,15 @@ async function record() {
   // ----- actions -----
   const refresh = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   const point = async (target, dx = 0, dy = 0) => {
-    const box = await (typeof target === 'string' ? page.locator(target).first() : target).boundingBox();
+    // Wait for the target to stop moving (smooth scrolls), so the click lands where the pointer goes.
+    const locator = typeof target === 'string' ? page.locator(target).first() : target;
+    let box = await locator.boundingBox();
+    for (let i = 0; i < 20; i++) {
+      await sleep(80);
+      const next = await locator.boundingBox();
+      if (box && next && Math.abs(next.x - box.x) < 0.5 && Math.abs(next.y - box.y) < 0.5) break;
+      box = next;
+    }
     if (!box) throw new Error('No box for ' + target);
     return [box.x + box.width / 2 + dx, box.y + box.height / 2 + dy];
   };
@@ -271,19 +279,14 @@ async function record() {
     await page.evaluate(() => document.getElementById('sheet-body').scrollTo({top: 9999, behavior: 'smooth'}));
     await sleep(900);
     mark('proof');
-    await click('#sheet-body .sides button[data-side=before]', {ms: 700});
-    await park(330, 260, 500);
-    await sleep(1600);
-    await click('#sheet-body .sides button[data-side=after]', {ms: 650});
-    await park(330, 260, 500);
-    await sleep(1600);
+    await sleep(1200);
     await page.evaluate(() => document.querySelector('#sheet-body .stage-thumbs').scrollIntoView({block: 'end', behavior: 'smooth'}));
     await sleep(700);
     await click('#sheet-body .stage-thumbs button >> nth=1', {ms: 650});
     await page.waitForSelector('#sheet-body .stage-main video', {state: 'attached'});
     await playProof('#sheet-body');
     await park(330, 230, 600);
-    await sleep(2600);
+    await sleep(1100);
     mark('approve');
     await click('#sheet-actions .btn.primary', {ms: 800});
     // With nothing else to review the sheet slides away by itself; otherwise close it to return to the floor.
@@ -303,13 +306,13 @@ async function record() {
     // A separate chapter: the usage and velocity sheets.
     mark('insights');
     await page.evaluate(() => window.scrollTo({top: 0, behavior: 'smooth'}));
-    await sleep(2200);
+    await sleep(1900);
     mark('usage');
     await click('#gauge', {ms: 800});
     await page.waitForFunction(() => document.getElementById('insights').open);
     mark('usage-shown');
     await park(200, 640);
-    await sleep(3400);
+    await sleep(2600);
     await page.evaluate(() => document.getElementById('insights').close());
     await sleep(500);
     mark('velocity');
@@ -317,7 +320,7 @@ async function record() {
     await page.waitForFunction(() => document.getElementById('insights').open);
     mark('velocity-shown');
     await park(200, 640);
-    await sleep(3800);
+    await sleep(3000);
     mark('outro');
     await sleep(3400);
   }
@@ -364,34 +367,49 @@ async function record() {
 
     // d. open the review and look at the proof
     mark('open');
-    // Nothing else needs review, so the chip opens the panel straight onto the hero's review.
-    await click('#chips .chip:has-text("need you")', {ms: 1000});
-    await page.waitForSelector('#panel-body .proof-stage');
-    await park(452, 640, 800);
-    await sleep(1600);
+    // Clicking the card opens the task in a large popup, with its proof.
+    await click(heroCard(), {ms: 1000});
+    await page.waitForSelector('#task-popup[open] #panel-body .proof-stage');
+    await park(1300, 520, 800);
+    await sleep(1000);
     mark('proof');
-    // Proof is shown large in the sidebar: Before, then After, then the recording, all in place.
-    await page.evaluate(() => document.querySelector('#panel-body').scrollTo({top: 9999, behavior: 'smooth'}));
-    await sleep(900);
-    await click('#panel-body .sides button[data-side=before]', {ms: 750});
-    await park(452, 640, 600);
-    await sleep(1500);
-    await click('#panel-body .sides button[data-side=after]', {ms: 700});
-    await park(452, 640, 600);
-    await sleep(1500);
+    // Proof is shown large in the popup: Before, then After, then the recording, all in place.
+    await page.evaluate(() => document.querySelector('#panel-body .sides').scrollIntoView({block: 'start', behavior: 'smooth'}));
+    await sleep(600);
+    await click('#panel-body .sides button[data-side=before]', {ms: 650});
+    await park(1300, 520, 500);
+    await sleep(1000);
+    await click('#panel-body .sides button[data-side=after]', {ms: 600});
+    await park(1300, 520, 500);
+    await sleep(800);
     await page.evaluate(() => document.querySelector('#panel-body .stage-thumbs').scrollIntoView({block: 'end', behavior: 'smooth'}));
     await sleep(700);
     await click('#panel-body .stage-thumbs button >> nth=1', {ms: 700});
     await page.waitForSelector('#panel-body .stage-main video', {state: 'attached', timeout: 5000}).catch(async e => { await page.screenshot({path: scratch + '/failure.png'}); throw e; });
+    if (!await page.evaluate(() => document.getElementById('task-popup').open)) throw new Error('The task popup closed before approval');
     await playProof('#panel-body');
-    await park(452, 640, 700);
-    await sleep(2600);
+    await park(1300, 520, 700);
+    await sleep(1100);
 
     // e. approve; it merges after CI
     mark('approve');
     await click('#composer [value=approve]', {ms: 900});
-    // Leave at once: the panel redraws under the pointer, and a hovered video shows its controls.
-    await park(640, 600, 900);
+    // Review done: the popup closes by itself; close the sidebar too, to watch the card travel on the full board.
+    // The panel redraws after approval, so the click goes to wherever the button is at that moment.
+    const press = async selector => {
+      await move(selector, 600);
+      await page.evaluate(() => window.__c.press());
+      await page.locator(selector).click();
+      await page.evaluate(() => window.__c.release());
+    };
+    const popupClosed = await page.waitForFunction(() => !document.getElementById('task-popup').open, null, {timeout: 2000}).then(() => true, () => false);
+    if (!popupClosed) { await press('#panel-expand'); await page.waitForFunction(() => !document.getElementById('task-popup').open); }
+    await sleep(250);
+    await press('#panel-close');
+    await sleep(250);
+    await page.waitForFunction(() => document.getElementById('panel').getBoundingClientRect().width < 10, null, {timeout: 2000})
+      .catch(() => { throw new Error('The sidebar stayed open after review'); });
+    await park(640, 600, 800);
     await withSpeed('crane', async () => {
       await landed(3, 'One Connect');
     });
@@ -415,18 +433,18 @@ async function record() {
 
     // f. a separate chapter: usage and velocity
     mark('insights');
-    await sleep(2200);
+    await sleep(1900);
     mark('usage');
     await click('#dock-codex', {ms: 900});
     await page.waitForSelector('#insights[open]');
     mark('usage-shown');
     await park(520, 330, 800);
-    await sleep(3400);
+    await sleep(2600);
     mark('velocity');
     await click('#insights [data-tab=velocity]', {ms: 800});
     mark('velocity-shown');
     await park(520, 330, 800);
-    await sleep(3800);
+    await sleep(3000);
     mark('outro');
     await sleep(3400);
   }
@@ -464,8 +482,8 @@ const WIDE = {x: 0, y: 0, w: 1440};
 const cameraFor = phone => phone ? [] : [
   {at: 'type', rect: {x: 250, y: 0, w: 940}},
   {at: 'queued', rect: WIDE},
-  {at: 'open', rect: {x: 404, y: 158, w: 1036}},
-  {at: 'approve', delay: 1.4, rect: WIDE}
+  {at: 'open', rect: {x: 120, y: 75, w: 1200}},
+  {at: 'approve', delay: 1.0, rect: WIDE}
 ];
 const vertical = mobile;
 const OUT = vertical ? {width: 1080, height: 1920} : {width: 1920, height: 1200};
@@ -552,7 +570,7 @@ ${mobile ? '' : '<div id="chrome"><i></i><i></i><i></i><span>Stardust Software F
 <div id="cap"><strong></strong><span></span></div><div id="chips">${CHIPS.map(c => '<i>' + c + '</i>').join('<b></b>')}<i class="extra">Insights</i><i class="extra">Mobile</i></div>
 <div class="card" id="intro"><h1>✨ Stardust${vertical ? '<br>' : ' '}<i>Software Factory</i></h1><p>Build solo. Ship like a team.</p></div>
 <div class="card" id="chapter"><span class="tag">Also in the Control Room</span><h1>Usage <i>&amp;</i> velocity</h1><p>See where your tokens go${vertical ? ',<br>' : ', '}and how much you ship.</p></div>
-<div class="card" id="pocket"><span class="tag">Also on your phone</span><h1>Review <i>on the go</i></h1><p>Hosted mode puts the Control Room in your pocket.</p></div>
+<div class="card" id="pocket"><span class="tag">Also on your phone</span><h1>Ship <i>from anywhere</i></h1><p>Hosted mode puts the Control Room in your pocket.</p></div>
 <div class="card" id="outro"><h1>✨ Stardust${vertical ? '<br>' : ' '}<i>Software Factory</i></h1>
 <p class="flow">Brief → Build → Review →${vertical ? '<br>' : ' '}Proof → Approve → Ship</p><p class="repo">Open source · github.com/michaelimas1/software-factory</p></div>
 </div></body>`;
@@ -621,7 +639,8 @@ function single(recording, phone, steps = STEPS) {
 
 // The phone chapter of the unified cut: its own captions, under a "Mobile" chip, and two short clips of the phone recording.
 const POCKET_STEPS = [
-  {at: 'needs', chip: 7, title: '📱 Your turn, wherever you are', sub: 'The task waits for you on your phone.'},
+  {at: 'type', chip: 7, title: '✍️ Add a task on the go', sub: 'Same one line, from your phone.'},
+  {at: 'needs', chip: 7, title: '📱 Your turn, wherever you are', sub: 'Nothing merges without you.'},
   {at: 'open', chip: 7, title: '🖼️ Check the proof', sub: 'Leave a comment and the agent fixes it.'},
   {at: 'approve', chip: 7, title: '✅ Approve on the go', sub: 'It merges once CI passes.'},
   {at: 'done', chip: 7, title: '🚀 Shipped', sub: 'Same flow, from anywhere.', until: 'insights'}
@@ -632,8 +651,8 @@ const POCKET_CARD = 2.6, DIP = 0.3, END = 4;
 function joined(desk, phone) {
   const A = single(desk, false), B = single(phone, true, POCKET_STEPS);
   const at = B.plan.at;
-  // Phone clips in the phone cut's own output time: the review and proof, then approve through shipped.
-  const clips = [[at.needs - 0.4, at.proof + 1.2], [at.approve - 0.3, at.done + 3.2]];
+  // Phone clips in the phone cut's own output time: adding a task, then review through shipped.
+  const clips = [[at.type - 0.3, at.queued + 1.6], [at.needs + 0.1, at.done + 2.6]];
   const deskEnd = A.plan.at.outro;
   const parts = [], add = (len, fn) => { parts.push({from: parts.length ? parts.at(-1).to : 0, len, fn}); parts.at(-1).to = parts.at(-1).from + len; };
   add(deskEnd, t => ({...A.at(t), outro: 0, pocket: clamp((t - deskEnd + 0.6) / 0.6)}));
