@@ -1,6 +1,7 @@
 // Records the Control Room hero demo: real UI + fake API + injected cursor, captured as a CDP screencast,
 // then composes the final cut with step captions, title cards and camera moves.
 //   node record.mjs [--mobile] [--render]
+//   node record.mjs --unified   (after both recordings: one vertical cut, desktop until "Your turn", then the phone)
 import {chromium} from 'playwright-core';
 import ffmpegPath from 'ffmpeg-static';
 import {spawn} from 'node:child_process';
@@ -14,6 +15,7 @@ const here = fileURLToPath(new URL('.', import.meta.url));
 const assets = fileURLToPath(new URL('../assets/', import.meta.url));
 const scratch = process.env.DEMO_TMP || (await import('node:os')).tmpdir() + '/stardust-factory-demo';
 const frameDir = scratch + (process.argv.includes('--mobile') ? '/frames-mobile' : '/frames');
+const unified = process.argv.includes('--unified');
 const mobile = process.argv.includes('--mobile');
 const VIEW = mobile ? {width: 390, height: 844} : {width: 1440, height: 900};
 const SCALE = mobile ? 3 : 2;
@@ -456,24 +458,29 @@ const STEPS = [
   {at: 'velocity-shown', chip: 6, title: '📈 Velocity', sub: 'What shipped each day.'}
 ];
 // The task is followed with a short ripple each time it lands somewhere new; nothing stays drawn over the UI.
-const PULSES = [{at: 'queued', delay: mobile ? 0.2 : 1.0}, {at: 'building'}, {at: 'needs'}, {at: 'done', delay: mobile ? 3.2 : 0}];
+const pulsesFor = phone => [{at: 'queued', delay: phone ? 0.2 : 1.0}, {at: 'building'}, {at: 'needs'}, {at: 'done', delay: phone ? 3.2 : 0}];
 // Camera rectangles in viewport pixels (16:10). Each one eases in from its mark.
 const WIDE = {x: 0, y: 0, w: 1440};
-const CAMERA = mobile ? [] : [
+const cameraFor = phone => phone ? [] : [
   {at: 'type', rect: {x: 250, y: 0, w: 940}},
   {at: 'queued', rect: WIDE},
   {at: 'open', rect: {x: 404, y: 158, w: 1036}},
   {at: 'approve', delay: 1.4, rect: WIDE}
 ];
-const OUT = mobile ? {width: 1080, height: 1920} : {width: 1920, height: 1200};
+const vertical = mobile || unified;
+const OUT = vertical ? {width: 1080, height: 1920} : {width: 1920, height: 1200};
 // Where the recorded screen sits in the output; on the desktop it sits in a plain browser window.
-const SCREEN = mobile ? {x: 184, y: 330, w: 712, h: 1541} : {x: 160, y: 52, w: 1600, h: 1000};
+const PHONE_SCREEN = {x: 184, y: 330, w: 712, h: 1541};
+const SCREEN = vertical ? PHONE_SCREEN : {x: 200, y: 48, w: 1520, h: 950};
+// In the unified cut the desktop sits in a tall window that follows the task across the board (viewport crop 666 x 900).
+const TALL = {x: 40, y: 410, w: 1000, h: 1352};
+const TALL_VIEW = 666;
 const MOVE = 1.1, FADE = 0.3, PULSE = 1.5;
 // Desktop look: the dark app sits on a light, iridescent canvas, so everything outside the window reads as narration.
-// The caption is a single title line over a connected progress bar.
+// The caption is a title and one short line over a connected progress bar.
 const DESK_THEME = `body{background:radial-gradient(900px 600px at 12% 8%,#d9ccff,transparent 70%),radial-gradient(900px 700px at 92% 18%,#bfe0ff,transparent 70%),
     radial-gradient(1100px 700px at 50% 108%,#f3c9ff,transparent 70%),radial-gradient(800px 600px at 85% 95%,#b8f1e8,transparent 70%),#ebe6fb}
-  #cap strong{color:#1a1530;text-shadow:none}#cap span{display:none}
+  #cap strong{color:#1a1530;text-shadow:none}#cap span{color:#4a4266}
   #chips{gap:0;align-items:center}
   #chips b{display:block;width:30px;height:3px;border-radius:2px;background:#cdc4ea}
   #chips b.past{background:linear-gradient(90deg,#7c5cff,#4f8cff)}
@@ -490,22 +497,23 @@ const composeHtml = () => `<!doctype html><meta charset="utf-8">
 <style>
 *{box-sizing:border-box;margin:0}
 body{width:${OUT.width}px;height:${OUT.height}px;overflow:hidden;font-family:Inter,system-ui,sans-serif,'Apple Color Emoji';color:#f4f2fa;-webkit-font-smoothing:antialiased;
-  background:radial-gradient(1400px 900px at 50% ${mobile ? '0%' : '100%'},#2a2140,#0e0d13 72%)}
+  background:radial-gradient(1400px 900px at 50% ${vertical ? '0%' : '100%'},#2a2140,#0e0d13 72%)}
 #stage{position:absolute;inset:0;overflow:hidden}
 #screen{position:absolute;left:${SCREEN.x}px;top:${SCREEN.y}px;width:${SCREEN.w}px;height:${SCREEN.h}px;overflow:hidden;background:#0e0d13}
-.desk #screen{border-radius:0 0 14px 14px}
-.desk #chrome{position:absolute;left:${SCREEN.x}px;top:${SCREEN.y - 38}px;width:${SCREEN.w}px;height:38px;border-radius:14px 14px 0 0;background:#24202f;
+.desk #screen,.phone #screen.tall{border-radius:0 0 14px 14px}
+#chrome{position:absolute;left:${SCREEN.x}px;top:${SCREEN.y - 38}px;width:${SCREEN.w}px;height:38px;border-radius:14px 14px 0 0;background:#24202f;
   display:flex;align-items:center;gap:9px;padding:0 16px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
-.desk #chrome i{width:13px;height:13px;border-radius:50%;background:#4a4458}
-.desk #chrome span{position:absolute;left:50%;transform:translateX(-50%);color:#8e88a0;font-size:16px;font-weight:500}
+#chrome i{width:13px;height:13px;border-radius:50%;background:#4a4458}
+#chrome span{position:absolute;left:50%;transform:translateX(-50%);color:#8e88a0;font-size:16px;font-weight:500}
 .phone #screen{border-radius:64px;box-shadow:0 0 0 12px #1f1b2b,0 0 0 13px #3a3350,0 40px 90px rgba(0,0,0,.6)}
+.phone #screen.tall{box-shadow:0 40px 90px rgba(0,0,0,.6)}
 #f{position:absolute;left:0;top:0;transform-origin:0 0}
 .ripple{position:absolute;left:0;top:0;opacity:0;border-radius:18px;border:3px solid #cbbfff;box-shadow:0 0 28px rgba(182,165,255,.7),inset 0 0 18px rgba(182,165,255,.35);pointer-events:none}
 #cap{position:absolute;text-align:center;will-change:opacity,transform}
-.desk #cap{left:0;right:0;top:${SCREEN.y + SCREEN.h + 14}px}
+.desk #cap{left:0;right:0;top:${SCREEN.y + SCREEN.h + 12}px}
 .phone #cap{left:50px;right:50px;top:110px}
 #chips{position:absolute;display:flex;justify-content:center;gap:8px;left:0;right:0}
-.desk #chips{top:${SCREEN.y + SCREEN.h + 88}px}
+.desk #chips{top:${SCREEN.y + SCREEN.h + 124}px}
 .phone #chips{top:40px;gap:6px}
 .phone #chips b{display:none}
 #chips i{font-style:normal;font-weight:700;border-radius:999px;border:2px solid #3a3350;color:#8e88a0;white-space:nowrap}
@@ -518,7 +526,7 @@ body{width:${OUT.width}px;height:${OUT.height}px;overflow:hidden;font-family:Int
 #chips i.extra.off{display:none}
 #cap strong{display:block;font-weight:800;letter-spacing:-.01em;line-height:1.15;text-shadow:0 2px 14px rgba(0,0,0,.5)}
 #cap span{display:block;color:#d4cee2;font-weight:500;line-height:1.3;text-wrap:balance}
-.desk #cap strong{font-size:50px}.desk #cap span{font-size:30px;margin-top:4px}
+.desk #cap strong{font-size:48px}.desk #cap span{font-size:27px;margin-top:4px}
 .phone #cap strong{font-size:60px}.phone #cap span{font-size:36px;margin-top:10px}
 .card{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:22px;opacity:0;background:rgba(10,9,14,.86)}
 .card h1{font-weight:800;letter-spacing:-.02em;line-height:1.05}
@@ -533,22 +541,22 @@ body{width:${OUT.width}px;height:${OUT.height}px;overflow:hidden;font-family:Int
 .card h1 i{font-style:normal;color:#b6a5ff}
 #chapter h1 i{color:#7fd8be}
 </style>
-${mobile ? '' : '<style>' + DESK_THEME + '</style>'}
-<body class="${mobile ? 'phone' : 'desk'}"><div id="stage">
+${vertical ? '' : '<style>' + DESK_THEME + '</style>'}
+<body class="${vertical ? 'phone' : 'desk'}"><div id="stage">
 ${mobile ? '' : '<div id="chrome"><i></i><i></i><i></i><span>Stardust Software Factory</span></div>'}
 <div id="screen"><img id="f"><div class="ripple"></div><div class="ripple"></div><div class="ripple"></div></div>
 <div id="cap"><strong></strong><span></span></div><div id="chips">${CHIPS.map(c => '<i>' + c + '</i>').join('<b></b>')}<i class="extra">Insights</i></div>
-<div class="card" id="intro"><h1>✨ Stardust${mobile ? '<br>' : ' '}<i>Software Factory</i></h1><p>Build solo. Ship like a team.</p></div>
-<div class="card" id="chapter"><span class="tag">Also in the Control Room</span><h1>Usage <i>&amp;</i> velocity</h1><p>See where your tokens go${mobile ? ',<br>' : ', '}and how much you ship.</p></div>
-<div class="card" id="outro"><h1>✨ Stardust${mobile ? '<br>' : ' '}<i>Software Factory</i></h1>
-<p class="flow">Brief → Build → Review →${mobile ? '<br>' : ' '}Proof → Approve → Ship</p><p class="repo">Open source · github.com/michaelimas1/software-factory</p></div>
+<div class="card" id="intro"><h1>✨ Stardust${vertical ? '<br>' : ' '}<i>Software Factory</i></h1><p>Build solo. Ship like a team.</p></div>
+<div class="card" id="chapter"><span class="tag">Also in the Control Room</span><h1>Usage <i>&amp;</i> velocity</h1><p>See where your tokens go${vertical ? ',<br>' : ', '}and how much you ship.</p></div>
+<div class="card" id="outro"><h1>✨ Stardust${vertical ? '<br>' : ' '}<i>Software Factory</i></h1>
+<p class="flow">Brief → Build → Review →${vertical ? '<br>' : ' '}Proof → Approve → Ship</p><p class="repo">Open source · github.com/michaelimas1/software-factory</p></div>
 </div></body>`;
 
 const clamp = v => Math.max(0, Math.min(1, v));
 const ease = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
 /** Maps the variable-rate screencast onto a fixed output clock and works out what each output frame shows. */
-function timeline({frames, marks, speeds, startedAt, endedAt, track = []}) {
+function timeline({frames, marks, speeds, startedAt, endedAt, track = []}, phone = mobile, steps0 = STEPS) {
   const factorAt = t => FACTORS[speeds.find(s => t >= s.from && t < s.to)?.label] ?? 1;
   const starts = [];
   let out = 0;
@@ -564,14 +572,14 @@ function timeline({frames, marks, speeds, startedAt, endedAt, track = []}) {
   };
   const at = Object.fromEntries(marks.map(m => [m.name, toOut(m.t)]));
   const real = Object.fromEntries(marks.map(m => [m.name, m.t]));
-  const steps = STEPS.map((step, i) => ({...step, from: at[step.at] + 0.2, to: at[step.until || STEPS[i + 1]?.at || 'outro'] + 0.2}));
+  const steps = steps0.map((step, i) => ({...step, from: at[step.at] + 0.2, to: at[step.until || steps0[i + 1]?.at || 'outro'] + 0.2}));
   // A pulse fires when the card lands: the first time it reappears after the crane carried it, or shortly after the mark.
-  const pulses = PULSES.map(pulse => {
+  const pulses = pulsesFor(phone).map(pulse => {
     const from = pulse.at === 'queued' ? real.type : real[pulse.at];
     const landing = track.find((entry, i) => entry[0] >= from && entry[0] < from + 12 && entry[1] && !track[i - 1]?.[1]);
     return toOut(landing ? landing[0] + 0.15 : from + 0.6) + (pulse.delay || 0);
   });
-  const shots = CAMERA.map(shot => ({...shot, from: at[shot.at] + (shot.delay || 0)}));
+  const shots = cameraFor(phone).map(shot => ({...shot, from: at[shot.at] + (shot.delay || 0)}));
   const camera = t => {
     let rect = WIDE;
     for (const shot of shots) {
@@ -592,10 +600,69 @@ function captionAt(steps, t) {
   return {step, o: Math.min(k, clamp((step.to - t) / FADE)), y: (1 - ease(k)) * 14};
 }
 
-async function compose(recording, only = null) {
-  const {frames, track = []} = recording;
-  const plan = timeline(recording);
-  const outDir = scratch + (only ? '/stills' : '/out') + (mobile ? '-mobile' : '');
+const heroIn = track => t => { let found = null; for (const [when, rect] of track) { if (when > t) break; found = rect; } return found; };
+// Which recorded frame is on screen at output time t, given the plan's frame start times.
+const sourceAt = (plan, frames, t) => { let i = frames.length - 1; while (i > 0 && plan.starts[i] > t) i--; return i; };
+
+/** One look (desktop or phone): everything a single output frame needs, at that look's own output time. */
+function single(recording, phone, steps = STEPS) {
+  const plan = timeline(recording, phone, steps), hero = heroIn(recording.track || []);
+  return {plan, total: plan.total, at: t => {
+    const frame = recording.frames[sourceAt(plan, recording.frames, t)];
+    return {plan, t, src: frame.name, hero: hero(frame.t), view: phone ? {x: 0, y: 0, w: 390} : plan.camera(t), vw: phone ? 390 : 1440,
+      screen: SCREEN, tall: false, fade: 1};
+  }};
+}
+
+/** The unified cut: the desktop until the task needs you, then the phone picks it up and carries on to the end. */
+function joined(desk, phone) {
+  const unifiedSteps = STEPS.map(step => step.at === 'needs' ? {...step, title: '📱 Your turn, on your phone', sub: 'Hosted mode lets you review from anywhere. Nothing merges without you.'}
+    : step.at === 'open' ? {...step, sub: 'Screenshots and a recording. Leave a comment and the agent fixes it.'} : step);
+  const A = single(desk, false, unifiedSteps), B = single(phone, true, unifiedSteps);
+  const cut = A.plan.at.needs + 0.2, resume = B.plan.at.needs + 0.2, DIP = 0.3;
+  const deskHero = heroIn(desk.track || []);
+  // The tall window pans across the board: it rests on the new-task dialog, then follows the card, leading the crane.
+  const markT = Object.fromEntries(desk.marks.map(m => [m.name, m.t]));
+  const target = realT => {
+    if (realT < markT.queued) return 720;
+    const next = (desk.track || []).find(([when, rect]) => when >= realT && rect);
+    const rect = deskHero(realT) || next?.[1];
+    return rect ? rect[0] + rect[2] / 2 : 720;
+  };
+  const xs = [];
+  let x = null;
+  for (let n = 0; n <= Math.ceil(cut * FPS); n++) {
+    const t = n / FPS, frame = desk.frames[sourceAt(A.plan, desk.frames, t)];
+    const goal = Math.max(0, Math.min(1440 - TALL_VIEW, target(frame.t) - TALL_VIEW / 2));
+    x = x === null ? goal : x + (goal - x) * 0.07;
+    xs.push(x);
+  }
+  return {plan: A.plan, total: cut + B.total - resume, at: t => {
+    if (t < cut) {
+      const f = A.at(t);
+      return {...f, view: {x: xs[Math.round(t * FPS)] ?? xs.at(-1), y: 0, w: TALL_VIEW}, vw: 1440, screen: TALL, tall: true, fade: clamp((cut - t) / DIP),
+        outro: 0, chapter: 0};
+    }
+    const f = B.at(t - cut + resume);
+    return {...f, fade: clamp((t - cut) / DIP), intro: 0};
+  }};
+}
+
+/** Title cards, caption, chips and ripples for a frame of one look. */
+function overlays(f) {
+  const {plan, t} = f;
+  const cap = captionAt(plan.steps, t);
+  const fadeCard = (from, to) => clamp((t - from) / 0.6) * clamp((to - t) / 0.6);
+  // Three staggered rings grow out from the card and fade.
+  const since = plan.pulses.map(p => t - p).filter(d => d >= 0 && d < PULSE + 0.7).at(-1);
+  return {cap: cap && {title: cap.step.title, sub: cap.step.sub, chip: cap.step.chip, o: cap.o, y: cap.y},
+    intro: f.intro ?? 1 - clamp((t - (plan.at.type - 0.7)) / 0.6), outro: f.outro ?? clamp((t - plan.at.outro) / 0.7),
+    chapter: f.chapter ?? fadeCard(plan.at.insights + 0.2, plan.at.usage - 0.1),
+    rings: since === undefined ? [] : [0, 0.35, 0.7].map(lag => clamp((since - lag) / PULSE)).map(k => k > 0 && k < 1 ? k : null)};
+}
+
+async function compose(cut, only = null) {
+  const outDir = scratch + (only ? '/stills' : '/out') + (unified ? '-unified' : mobile ? '-mobile' : '');
   await fs.rm(outDir, {recursive: true, force: true});
   await fs.mkdir(outDir, {recursive: true});
   const htmlFile = scratch + '/compose.html';
@@ -604,28 +671,21 @@ async function compose(recording, only = null) {
   const page = await browser.newPage({viewport: OUT, deviceScaleFactor: 1});
   await page.goto('file://' + htmlFile);
   await page.evaluate(() => document.fonts.ready);
-  const count = Math.round(plan.total * FPS);
-  const heroAt = t => { let found = null; for (const [when, rect] of track) { if (when > t) break; found = rect; } return found; };
+  const count = Math.round(cut.total * FPS);
   const times = only ? only.map(s => Math.round(s * FPS)) : [...Array(count).keys()];
-  let source = 0;
   for (const n of times) {
-    const t = n / FPS;
-    if (only) source = 0;
-    while (source + 1 < frames.length && plan.starts[source + 1] <= t) source++;
-    const cap = captionAt(plan.steps, t);
-    const fadeCard = (from, to) => clamp((t - from) / 0.6) * clamp((to - t) / 0.6);
-    const intro = 1 - clamp((t - (plan.at.type - 0.7)) / 0.6);
-    const outro = clamp((t - plan.at.outro) / 0.7);
-    const chapter = fadeCard(plan.at.insights + 0.2, plan.at.usage - 0.1);
-    // Three staggered rings grow out from the card and fade.
-    const since = plan.pulses.map(p => t - p).filter(d => d >= 0 && d < PULSE + 0.7).at(-1);
-    const rings = since === undefined ? [] : [0, 0.35, 0.7].map(lag => clamp((since - lag) / PULSE)).map(k => k > 0 && k < 1 ? k : null);
-    await page.evaluate(async ({src, rect, cap, intro, outro, chapter, mobile, hero, rings, screen}) => {
+    const f = cut.at(n / FPS);
+    const o = overlays(f);
+    await page.evaluate(async ({src, view, vw, screen, tall, fade, hero, cap, intro, outro, chapter, rings}) => {
       const img = document.getElementById('f');
       if (!img.src.endsWith(src)) { img.src = src; await img.decode(); }
-      // Viewport px to screen px: the phone shows the whole viewport; the desktop shows the camera rectangle.
-      const view = mobile ? {x: 0, y: 0, w: 390} : rect;
-      const k = screen.w / view.w, r = img.naturalWidth / (mobile ? 390 : 1440);
+      const box = document.getElementById('screen'), chrome = document.getElementById('chrome');
+      Object.assign(box.style, {left: screen.x + 'px', top: screen.y + 'px', width: screen.w + 'px', height: screen.h + 'px', opacity: fade});
+      box.classList.toggle('tall', tall);
+      if (chrome) Object.assign(chrome.style, {left: screen.x + 'px', top: screen.y - 38 + 'px', width: screen.w + 'px', opacity: fade,
+        display: tall || !document.body.classList.contains('phone') ? 'flex' : 'none'});
+      // Viewport px to screen px: the screen shows the view rectangle of the viewport.
+      const k = screen.w / view.w, r = img.naturalWidth / vw;
       img.style.transform = 'scale(' + k / r + ') translate(' + (-view.x * r) + 'px,' + (-view.y * r) + 'px)';
       const node = document.getElementById('cap');
       if (cap) {
@@ -651,40 +711,48 @@ async function compose(recording, only = null) {
       document.getElementById('intro').style.opacity = intro;
       document.getElementById('chapter').style.opacity = chapter;
       document.getElementById('outro').style.opacity = outro;
-    }, {src: frames[source].name, rect: plan.camera(t), cap: cap && {title: cap.step.title, sub: cap.step.sub, chip: cap.step.chip, o: cap.o, y: cap.y},
-      intro, outro, chapter, mobile, hero: heroAt(frames[source].t), rings, screen: SCREEN});
-    await page.screenshot({path: outDir + '/' + (only ? 't' + t.toFixed(1) : String(n).padStart(6, '0')) + '.jpg', type: 'jpeg', quality: 95});
+    }, {src: f.src, view: f.view, vw: f.vw, screen: f.screen, tall: f.tall, fade: f.fade, hero: f.hero, ...o});
+    await page.screenshot({path: outDir + '/' + (only ? 't' + (n / FPS).toFixed(1) : String(n).padStart(6, '0')) + '.jpg', type: 'jpeg', quality: 95});
     if (!only && n % 150 === 0) process.stdout.write('\rcomposed ' + n + '/' + count);
   }
-  if (only) console.log('marks', JSON.stringify(Object.fromEntries(Object.entries(plan.at).map(([k, v]) => [k, +v.toFixed(1)]))), 'pulses', plan.pulses.map(p => p.toFixed(1)).join(' '));
-  else console.log('\rcomposed', count, 'frames,', plan.total.toFixed(1) + 's');
+  if (only) console.log('marks', JSON.stringify(Object.fromEntries(Object.entries(cut.plan.at).map(([k, v]) => [k, +v.toFixed(1)]))), 'pulses', cut.plan.pulses.map(p => p.toFixed(1)).join(' '));
+  else console.log('\rcomposed', count, 'frames,', cut.total.toFixed(1) + 's');
   await browser.close();
   return outDir;
 }
 
-async function render(recording) {
+async function render(cut) {
   await fs.mkdir(assets, {recursive: true});
-  const outDir = await compose(recording);
-  const suffix = mobile ? '-mobile' : '';
+  const outDir = await compose(cut);
+  const suffix = unified ? '-unified' : mobile ? '-mobile' : '';
   const mp4 = assets + 'demo' + suffix + '.mp4';
   await ffmpeg(['-framerate', String(FPS), '-i', outDir + '/%06d.jpg', '-vf', 'format=yuv420p',
     '-c:v', 'libx264', '-preset', 'slow', '-crf', '18', '-profile:v', 'high', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
     '-r', String(FPS), '-movflags', '+faststart', mp4]);
   console.log('mp4', mp4);
+  if (unified) return; // The unified cut is a social video; the README embeds the separate cuts.
   const gif = assets + 'demo' + suffix + '.gif';
   const palette = scratch + '/palette.png';
-  const scaleFilter = mobile ? 'fps=10,scale=360:-2:flags=lanczos' : 'fps=8,scale=880:-2:flags=lanczos';
+  const scaleFilter = vertical ? 'fps=10,scale=360:-2:flags=lanczos' : 'fps=8,scale=880:-2:flags=lanczos';
   await ffmpeg(['-framerate', String(FPS), '-i', outDir + '/%06d.jpg', '-vf', scaleFilter + ',palettegen=stats_mode=diff:max_colors=256', palette]);
   await ffmpeg(['-framerate', String(FPS), '-i', outDir + '/%06d.jpg', '-i', palette, '-lavfi',
     scaleFilter + '[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle', '-loop', '0', gif]);
   console.log('gif', gif);
 }
 
-const renderOnly = process.argv.some(arg => arg === '--render' || arg.startsWith('--stills='));
-// --stills=12,30.5 composes only those output times, to check captions without a full render.
 const stills = process.argv.find(arg => arg.startsWith('--stills='))?.slice(9).split(',').map(Number);
-const recording = renderOnly ? JSON.parse(await fs.readFile(scratch + (mobile ? '/recording-mobile.json' : '/recording.json'), 'utf8')) : await record();
-if (!renderOnly) await fs.writeFile(scratch + (mobile ? '/recording-mobile.json' : '/recording.json'), JSON.stringify(recording, null, 1));
-console.log('frames', recording.frames.length, 'duration', (recording.endedAt - recording.startedAt).toFixed(1) + 's');
-console.log(recording.problems.length ? 'PAGE PROBLEMS:\n' + recording.problems.join('\n') : 'No page errors or warnings.');
-if (stills) await compose(recording, stills); else await render(recording);
+const load = async name => JSON.parse(await fs.readFile(scratch + '/' + name, 'utf8'));
+let cut;
+if (unified) {
+  cut = joined(await load('recording.json'), await load('recording-mobile.json'));
+} else {
+  const renderOnly = process.argv.some(arg => arg === '--render' || arg.startsWith('--stills='));
+  // --stills=12,30.5 composes only those output times, to check captions without a full render.
+  const file = mobile ? 'recording-mobile.json' : 'recording.json';
+  const recording = renderOnly ? await load(file) : await record();
+  if (!renderOnly) await fs.writeFile(scratch + '/' + file, JSON.stringify(recording, null, 1));
+  console.log('frames', recording.frames.length, 'duration', (recording.endedAt - recording.startedAt).toFixed(1) + 's');
+  console.log(recording.problems.length ? 'PAGE PROBLEMS:\n' + recording.problems.join('\n') : 'No page errors or warnings.');
+  cut = single(recording, mobile);
+}
+if (stills) await compose(cut, stills); else await render(cut);
