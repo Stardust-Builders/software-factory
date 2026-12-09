@@ -210,7 +210,7 @@ async function record() {
   }
   // Typed inside the page so the rhythm is not stretched by DevTools round trips while the screencast runs.
   async function type(text) {
-    const delays = [...text].map(char => (char === ' ' ? 82 : 37) + random() * 28);
+    const delays = [...text].map(char => (char === ' ' ? 44 : 19) + random() * 14);
     await page.evaluate(async ([text, delays]) => {
       const field = document.activeElement;
       for (let i = 0; i < text.length; i++) {
@@ -252,12 +252,12 @@ async function record() {
     mark('type');
     await click('#fab', {ms: 800});
     await page.waitForFunction(() => document.getElementById('task-dialog').open);
-    await sleep(650);
+    await sleep(400);
     await withSpeed('type', () => type(TITLE));
-    await sleep(650);
-    await click('#task-projects button:has-text("Spaces")', {ms: 650});
-    await sleep(550);
-    await click('#task-form [type=submit]', {ms: 650});
+    await sleep(300);
+    await click('#task-projects button:has-text("Spaces")', {ms: 450});
+    await sleep(300);
+    await click('#task-form [type=submit]', {ms: 450});
     await page.waitForFunction(() => !document.getElementById('task-dialog').open);
     mark('queued');
     await park(200, 640);
@@ -336,12 +336,12 @@ async function record() {
     mark('type');
     await click('#new-task', {ms: 800});
     await page.waitForSelector('#task-dialog[open]');
-    await sleep(500);
+    await sleep(350);
     await withSpeed('type', () => type(TITLE));
-    await sleep(650);
-    await click('#task-projects button:has-text("Spaces")', {ms: 650});
-    await sleep(550);
-    await click('#task-form [type=submit]', {ms: 650});
+    await sleep(300);
+    await click('#task-projects button:has-text("Spaces")', {ms: 450});
+    await sleep(300);
+    await click('#task-form [type=submit]', {ms: 450});
     await page.waitForFunction(() => !document.getElementById('task-dialog').open);
     await page.waitForSelector('#columns .column:nth-child(1) .card:has-text("One Connect")');
     mark('queued');
@@ -645,14 +645,15 @@ const POCKET_STEPS = [
   {at: 'approve', chip: 7, title: '✅ Approve on the go', sub: 'It merges once CI passes.'},
   {at: 'done', chip: 7, title: '🚀 Shipped', sub: 'Same flow, from anywhere.', until: 'insights'}
 ];
-const POCKET_CARD = 2.6, DIP = 0.3, END = 4;
+const POCKET_CARD = 2.2, DIP = 0.2, END = 3.6;
 
 /** The unified cut: the full desktop story, then a short phone chapter, then the closing card. */
 function joined(desk, phone) {
   const A = single(desk, false), B = single(phone, true, POCKET_STEPS);
   const at = B.plan.at;
-  // Phone clips in the phone cut's own output time: adding a task, then review through shipped.
-  const clips = [[at.type - 0.3, at.queued + 1.6], [at.needs + 0.1, at.done + 2.6]];
+  // Phone clips in the phone cut's own output time: a short glimpse of each capability, not the whole flow.
+  const clips = [[at.queued - 2.4, at.queued + 0.8], [at.needs + 0.1, at.open + 0.1], [at.proof - 0.3, at.proof + 1.6],
+    [at.approve - 0.3, at.approve + 1.9], [at.done - 0.1, at.done + 1.9]];
   const deskEnd = A.plan.at.outro;
   const parts = [], add = (len, fn) => { parts.push({from: parts.length ? parts.at(-1).to : 0, len, fn}); parts.at(-1).to = parts.at(-1).from + len; };
   add(deskEnd, t => ({...A.at(t), outro: 0, pocket: clamp((t - deskEnd + 0.6) / 0.6)}));
