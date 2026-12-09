@@ -467,8 +467,23 @@ const CAMERA = mobile ? [] : [
 ];
 const OUT = mobile ? {width: 1080, height: 1920} : {width: 1920, height: 1200};
 // Where the recorded screen sits in the output; on the desktop it sits in a plain browser window.
-const SCREEN = mobile ? {x: 184, y: 330, w: 712, h: 1541} : {x: 200, y: 52, w: 1520, h: 950};
+const SCREEN = mobile ? {x: 184, y: 330, w: 712, h: 1541} : {x: 160, y: 52, w: 1600, h: 1000};
 const MOVE = 1.1, FADE = 0.3, PULSE = 1.5;
+// Desktop look: the dark app sits on a light, iridescent canvas, so everything outside the window reads as narration.
+// The caption is a single title line over a connected progress bar.
+const DESK_THEME = `body{background:radial-gradient(900px 600px at 12% 8%,#d9ccff,transparent 70%),radial-gradient(900px 700px at 92% 18%,#bfe0ff,transparent 70%),
+    radial-gradient(1100px 700px at 50% 108%,#f3c9ff,transparent 70%),radial-gradient(800px 600px at 85% 95%,#b8f1e8,transparent 70%),#ebe6fb}
+  #cap strong{color:#1a1530;text-shadow:none}#cap span{display:none}
+  #chips{gap:0;align-items:center}
+  #chips b{display:block;width:30px;height:3px;border-radius:2px;background:#cdc4ea}
+  #chips b.past{background:linear-gradient(90deg,#7c5cff,#4f8cff)}
+  #chips i{border-color:#cdc4ea;color:#8079a0;background:#ffffff8c}
+  #chips i.past{color:#4b37c2;border-color:#a99bea;background:#efeaff}
+  #chips i.now{background:linear-gradient(135deg,#7c5cff,#4f8cff);border-color:transparent;color:#fff;box-shadow:0 4px 16px rgba(92,70,255,.35)}
+  #chips i.extra{margin-left:28px}
+  #chips i.extra.now{background:linear-gradient(135deg,#2fbfa0,#3aa7e0);box-shadow:0 4px 16px rgba(47,191,160,.35)}
+  #chrome{background:#cfc6ea}#chrome i{background:#a99fc9}#chrome span{color:#5e567d}
+  #screen,#chrome{box-shadow:0 30px 80px rgba(60,30,140,.35)}`;
 
 const composeHtml = () => `<!doctype html><meta charset="utf-8">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
@@ -487,11 +502,12 @@ body{width:${OUT.width}px;height:${OUT.height}px;overflow:hidden;font-family:Int
 #f{position:absolute;left:0;top:0;transform-origin:0 0}
 .ripple{position:absolute;left:0;top:0;opacity:0;border-radius:18px;border:3px solid #cbbfff;box-shadow:0 0 28px rgba(182,165,255,.7),inset 0 0 18px rgba(182,165,255,.35);pointer-events:none}
 #cap{position:absolute;text-align:center;will-change:opacity,transform}
-.desk #cap{left:0;right:0;top:${SCREEN.y + SCREEN.h + 16}px}
+.desk #cap{left:0;right:0;top:${SCREEN.y + SCREEN.h + 14}px}
 .phone #cap{left:50px;right:50px;top:110px}
 #chips{position:absolute;display:flex;justify-content:center;gap:8px;left:0;right:0}
-.desk #chips{top:${SCREEN.y + SCREEN.h + 152}px}
+.desk #chips{top:${SCREEN.y + SCREEN.h + 88}px}
 .phone #chips{top:40px;gap:6px}
+.phone #chips b{display:none}
 #chips i{font-style:normal;font-weight:700;border-radius:999px;border:2px solid #3a3350;color:#8e88a0;white-space:nowrap}
 .desk #chips i{font-size:18px;padding:4px 13px}
 .phone #chips i{font-size:23px;padding:6px 12px}
@@ -502,7 +518,7 @@ body{width:${OUT.width}px;height:${OUT.height}px;overflow:hidden;font-family:Int
 #chips i.extra.off{display:none}
 #cap strong{display:block;font-weight:800;letter-spacing:-.01em;line-height:1.15;text-shadow:0 2px 14px rgba(0,0,0,.5)}
 #cap span{display:block;color:#d4cee2;font-weight:500;line-height:1.3;text-wrap:balance}
-.desk #cap strong{font-size:52px}.desk #cap span{font-size:30px;margin-top:4px}
+.desk #cap strong{font-size:50px}.desk #cap span{font-size:30px;margin-top:4px}
 .phone #cap strong{font-size:60px}.phone #cap span{font-size:36px;margin-top:10px}
 .card{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:22px;opacity:0;background:rgba(10,9,14,.86)}
 .card h1{font-weight:800;letter-spacing:-.02em;line-height:1.05}
@@ -517,10 +533,11 @@ body{width:${OUT.width}px;height:${OUT.height}px;overflow:hidden;font-family:Int
 .card h1 i{font-style:normal;color:#b6a5ff}
 #chapter h1 i{color:#7fd8be}
 </style>
+${mobile ? '' : '<style>' + DESK_THEME + '</style>'}
 <body class="${mobile ? 'phone' : 'desk'}"><div id="stage">
 ${mobile ? '' : '<div id="chrome"><i></i><i></i><i></i><span>Stardust Software Factory</span></div>'}
 <div id="screen"><img id="f"><div class="ripple"></div><div class="ripple"></div><div class="ripple"></div></div>
-<div id="cap"><strong></strong><span></span></div><div id="chips">${CHIPS.map(c => '<i>' + c + '</i>').join('')}<i class="extra">Insights</i></div>
+<div id="cap"><strong></strong><span></span></div><div id="chips">${CHIPS.map(c => '<i>' + c + '</i>').join('<b></b>')}<i class="extra">Insights</i></div>
 <div class="card" id="intro"><h1>✨ Stardust${mobile ? '<br>' : ' '}<i>Software Factory</i></h1><p>Build solo. Ship like a team.</p></div>
 <div class="card" id="chapter"><span class="tag">Also in the Control Room</span><h1>Usage <i>&amp;</i> velocity</h1><p>See where your tokens go${mobile ? ',<br>' : ', '}and how much you ship.</p></div>
 <div class="card" id="outro"><h1>✨ Stardust${mobile ? '<br>' : ' '}<i>Software Factory</i></h1>
@@ -622,6 +639,7 @@ async function compose(recording, only = null) {
       document.querySelectorAll('#chips i').forEach((chip, i) => {
         chip.className = (i === 6 ? 'extra' + (current === 6 ? '' : ' off') + ' ' : '') + (i === current ? 'now' : i < current ? 'past' : '');
       });
+      document.querySelectorAll('#chips b').forEach((link, i) => { link.className = i < current ? 'past' : ''; });
       document.querySelectorAll('.ripple').forEach((ring, i) => {
         const g = rings[i];
         if (g == null || !hero) { ring.style.opacity = 0; return; }
