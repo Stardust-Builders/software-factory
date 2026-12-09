@@ -171,6 +171,7 @@ function buildTasks() {
       cost,
       costText: formatCost(cost, station === 'done'),
       stageLabel: route ? stageName(route.stage) + ' r' + route.round : '',
+      reviewing: route?.stage === 'review',
       startedAt: route?.at ? Date.parse(route.at) : Date.parse(task.updatedAt || '') || null
     };
   });
@@ -343,7 +344,7 @@ function card(task, index) {
     if (task.costText || task.waitingForCapacity) {
       info.append(el('span', (task.waitingForCapacity ? 'paused · ' : '') + (task.costText || ''), 'cost' + (task.waitingForCapacity ? ' paused' : '')));
     }
-    foot.append(smith(task.provider || 'codex', 26, {sleep: Boolean(task.waitingForCapacity), delay: index * 0.37}), info);
+    foot.append(smith(task.provider || 'codex', 32, {sleep: Boolean(task.waitingForCapacity), delay: index * 0.37, review: task.reviewing}), info);
     button.append(foot);
   } else {
     const sub = subOf(task);
@@ -687,7 +688,7 @@ function detail(task) {
     if (task.runnerRetrying) nodes.push(el('p', 'Factory hit a temporary error and will retry automatically.', 'quiet'));
     if (task.waitingForCapacity && !task.capacityWait) info.append(el('span', 'Paused until the provider has capacity', 'warn desktop-only'));
     else if (task.commentPending) info.append(el('span', 'Your changes are queued for this round', 'warn'));
-    worker.append(smith(task.provider || 'codex', 72, {sleep: Boolean(task.waitingForCapacity)}), info);
+    worker.append(smith(task.provider || 'codex', 72, {sleep: Boolean(task.waitingForCapacity), review: task.reviewing}), info);
     nodes.push(worker);
     const session = sessionUrl(task);
     if (session) {
@@ -1119,7 +1120,7 @@ function drawFloor() {
       const row = el('button', '', 'row ' + key + (task.errored ? ' errored' : '') + (ui.fresh.has(task.key) ? ' landing' : ''));
       row.type = 'button';
       const figure = el('span', '', 'row-fig');
-      figure.append(key === 'building' ? smith(task.provider || 'codex', 34, {sleep: Boolean(task.waitingForCapacity), delay: i * 0.3}) :
+      figure.append(key === 'building' ? smith(task.provider || 'codex', 34, {sleep: Boolean(task.waitingForCapacity), delay: i * 0.3, review: task.reviewing}) :
         task.provider ? icon(task.provider, '') : key === 'queued' ? waitingIcon() : icon('codex', 'unknown'));
       const main = el('span', '', 'row-main');
       const elapsed = duration(minutesSince(task.startedAt));

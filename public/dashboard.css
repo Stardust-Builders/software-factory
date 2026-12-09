@@ -334,6 +334,15 @@ dialog[open]{animation:p2In .2s ease-out}
 .smith.sleep .rest,.smith.sleep .z{display:block}
 .smith.sleep .body{animation:p2Breathe 2.6s ease-in-out infinite}
 .smith.sleep .head{animation:none;transform:rotate(-14deg) translateY(calc(var(--u)*3px))}
+/* Reviewing: no hammer or sparks; the figure leans in and sweeps a magnifying glass over the work. */
+.smith .glass{display:none;left:calc(var(--u)*27px);top:calc(var(--u)*14px);width:calc(var(--u)*24px);height:calc(var(--u)*24px);transform-origin:0 100%;animation:p2Scan 2.4s var(--delay) ease-in-out infinite}
+.smith .lens{right:0;top:0;width:calc(var(--u)*15px);height:calc(var(--u)*15px);border-radius:50%;border:calc(var(--u)*2.5px) solid #e4e1ee;background:radial-gradient(circle at 35% 35%,#ffffffaa,#9fd8ff44 45%,#7fd8be22);box-shadow:0 0 0 1px var(--o),0 0 8px #9fd8ff66}
+.smith .grip{left:calc(var(--u)*5px);bottom:calc(var(--u)*1px);width:calc(var(--u)*4px);height:calc(var(--u)*14px);background:linear-gradient(90deg,#a87444,#6e4524);border:1px solid var(--o);border-radius:2px;transform:rotate(42deg);transform-origin:50% 100%}
+.smith.review .arm,.smith.review .flash,.smith.review .spark{display:none}
+.smith.review .glass{display:block}
+.smith.review .body{animation:p2Breathe 2.4s var(--delay) ease-in-out infinite}
+.smith.review .head{animation:p2Peer 2.4s var(--delay) ease-in-out infinite}
+.smith.review.sleep .glass{display:none}
 
 /* ---------- Claw crane ---------- */
 .crane{--o:#0b0a10;--x:50%;--drop:14px;position:absolute;top:0;left:var(--x);transform:translateX(-50%);width:80px;height:200px;transition:left .9s cubic-bezier(.65,0,.3,1)}
@@ -369,6 +378,8 @@ dialog[open]{animation:p2In .2s ease-out}
 @keyframes p2Glow{0%,100%{box-shadow:0 0 6px #ff8a3c,inset 0 0 3px #fff3}50%{box-shadow:0 0 12px #ffb36b,inset 0 0 3px #fff6}}
 @keyframes p2Sway{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg)}}
 @keyframes p2Zz{0%{opacity:0;transform:translate(0,0) scale(.6)}30%{opacity:1}100%{opacity:0;transform:translate(10px,-20px) scale(1.1)}}
+@keyframes p2Scan{0%,100%{transform:translateX(calc(var(--u)*-3px)) rotate(-8deg)}50%{transform:translateX(calc(var(--u)*4px)) rotate(4deg)}}
+@keyframes p2Peer{0%,100%{transform:rotate(5deg)}50%{transform:rotate(11deg) translateX(1px)}}
 @keyframes p2Breathe{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.96)}}
 @keyframes p2In{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes p2Rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}

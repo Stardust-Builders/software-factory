@@ -200,7 +200,7 @@ async function record() {
   }
   // Typed inside the page so the rhythm is not stretched by DevTools round trips while the screencast runs.
   async function type(text) {
-    const delays = [...text].map(char => (char === ' ' ? 95 : 42) + random() * 34);
+    const delays = [...text].map(char => (char === ' ' ? 82 : 37) + random() * 28);
     await page.evaluate(async ([text, delays]) => {
       const field = document.activeElement;
       for (let i = 0; i < text.length; i++) {
@@ -238,50 +238,50 @@ async function record() {
 
   async function mobileFlow() {
     mark('rest');
-    await sleep(3200);
+    await sleep(2800);
     mark('type');
     await click('#fab', {ms: 800});
     await page.waitForFunction(() => document.getElementById('task-dialog').open);
-    await sleep(900);
+    await sleep(650);
     await withSpeed('type', () => type(TITLE));
-    await sleep(900);
+    await sleep(650);
     await click('#task-projects button:has-text("Spaces")', {ms: 650});
-    await sleep(800);
+    await sleep(550);
     await click('#task-form [type=submit]', {ms: 650});
     await page.waitForFunction(() => !document.getElementById('task-dialog').open);
     mark('queued');
     await park(200, 640);
-    await sleep(3800);
+    await sleep(3300);
     mark('building');
     await stepTo('building');
-    await sleep(3400);
+    await sleep(3000);
     mark('review');
     await stepTo('review');
-    await sleep(3400);
+    await sleep(3000);
     mark('needs');
     await stepTo('needs');
-    await sleep(2800);
+    await sleep(2400);
     mark('open');
     await click(rowFor('One Connect'), {ms: 900});
     await page.waitForFunction(() => document.getElementById('detail-sheet').open);
     await park(330, 300, 600);
-    await sleep(2200);
+    await sleep(1900);
     await page.evaluate(() => document.getElementById('sheet-body').scrollTo({top: 9999, behavior: 'smooth'}));
     await sleep(900);
     mark('proof');
     await click('#sheet-body .sides button[data-side=before]', {ms: 700});
     await park(330, 260, 500);
-    await sleep(2600);
+    await sleep(2300);
     await click('#sheet-body .sides button[data-side=after]', {ms: 650});
     await park(330, 260, 500);
-    await sleep(2600);
+    await sleep(2300);
     await page.evaluate(() => document.querySelector('#sheet-body .stage-thumbs').scrollIntoView({block: 'end', behavior: 'smooth'}));
     await sleep(700);
     await click('#sheet-body .stage-thumbs button >> nth=1', {ms: 650});
     await page.waitForSelector('#sheet-body .stage-main video', {state: 'attached'});
     await playProof('#sheet-body');
     await park(330, 230, 600);
-    await sleep(4200);
+    await sleep(3700);
     mark('approve');
     await click('#sheet-actions .btn.primary', {ms: 800});
     // With nothing else to review the sheet slides away by itself; otherwise close it to return to the floor.
@@ -289,15 +289,15 @@ async function record() {
     const closed = () => page.waitForFunction(() => !document.getElementById('detail-sheet').open, null, {timeout: 1500});
     await closed().catch(async () => { await click('#detail-sheet .sheet-close', {ms: 600}); await closed(); });
     await park(200, 640);
-    await sleep(1800);
+    await sleep(1500);
     mark('merge');
     await stepTo('merge');
-    await sleep(2400);
+    await sleep(2100);
     mark('done');
     await stepTo('done');
     await sleep(1400);
     await page.evaluate(() => window.scrollTo({top: 9999, behavior: 'smooth'}));
-    await sleep(3200);
+    await sleep(2800);
     // A separate chapter: the usage and velocity sheets.
     mark('insights');
     await page.evaluate(() => window.scrollTo({top: 0, behavior: 'smooth'}));
@@ -307,7 +307,7 @@ async function record() {
     await page.waitForFunction(() => document.getElementById('insights').open);
     mark('usage-shown');
     await park(200, 640);
-    await sleep(5400);
+    await sleep(4800);
     await page.evaluate(() => document.getElementById('insights').close());
     await sleep(500);
     mark('velocity');
@@ -315,7 +315,7 @@ async function record() {
     await page.waitForFunction(() => document.getElementById('insights').open);
     mark('velocity-shown');
     await park(200, 640);
-    await sleep(5800);
+    await sleep(5200);
     mark('outro');
     await sleep(4200);
   }
@@ -325,23 +325,23 @@ async function record() {
   } else {
     // a. rest, under the title card
     mark('rest');
-    await sleep(3200);
+    await sleep(2800);
 
     // b. type a request
     mark('type');
     await click('#new-task', {ms: 800});
     await page.waitForSelector('#task-dialog[open]');
-    await sleep(700);
+    await sleep(500);
     await withSpeed('type', () => type(TITLE));
-    await sleep(900);
+    await sleep(650);
     await click('#task-projects button:has-text("Spaces")', {ms: 650});
-    await sleep(800);
+    await sleep(550);
     await click('#task-form [type=submit]', {ms: 650});
     await page.waitForFunction(() => !document.getElementById('task-dialog').open);
     await page.waitForSelector('#columns .column:nth-child(1) .card:has-text("One Connect")');
     mark('queued');
     await park(640, 560, 1000);
-    await sleep(3800);
+    await sleep(3300);
 
     // c. building, then second-agent review, then needs you
     mark('building');
@@ -349,10 +349,10 @@ async function record() {
       await stepTo('building');
       await landed(1, 'One Connect');
     });
-    await sleep(3000);
+    await sleep(2600);
     mark('review');
     await stepTo('review');
-    await sleep(3400);
+    await sleep(3000);
     mark('needs');
     await withSpeed('crane', async () => {
       await stepTo('needs');
@@ -366,24 +366,24 @@ async function record() {
     await click('#chips .chip:has-text("need you")', {ms: 1000});
     await page.waitForSelector('#panel-body .proof-stage');
     await park(452, 640, 800);
-    await sleep(2600);
+    await sleep(2300);
     mark('proof');
     // Proof is shown large in the sidebar: Before, then After, then the recording, all in place.
     await page.evaluate(() => document.querySelector('#panel-body').scrollTo({top: 9999, behavior: 'smooth'}));
     await sleep(900);
     await click('#panel-body .sides button[data-side=before]', {ms: 750});
     await park(452, 640, 600);
-    await sleep(2400);
+    await sleep(2100);
     await click('#panel-body .sides button[data-side=after]', {ms: 700});
     await park(452, 640, 600);
-    await sleep(2400);
+    await sleep(2100);
     await page.evaluate(() => document.querySelector('#panel-body .stage-thumbs').scrollIntoView({block: 'end', behavior: 'smooth'}));
     await sleep(700);
     await click('#panel-body .stage-thumbs button >> nth=1', {ms: 700});
     await page.waitForSelector('#panel-body .stage-main video', {state: 'attached', timeout: 5000}).catch(async e => { await page.screenshot({path: scratch + '/failure.png'}); throw e; });
     await playProof('#panel-body');
     await park(452, 640, 700);
-    await sleep(4400);
+    await sleep(3900);
 
     // e. approve; it merges after CI
     mark('approve');
@@ -409,7 +409,7 @@ async function record() {
     });
     await playProof('#panel-body');
     await park(560, 600, 900);
-    await sleep(3400);
+    await sleep(3000);
 
     // f. a separate chapter: usage and velocity
     mark('insights');
@@ -419,12 +419,12 @@ async function record() {
     await page.waitForSelector('#insights[open]');
     mark('usage-shown');
     await park(520, 330, 800);
-    await sleep(5400);
+    await sleep(4800);
     mark('velocity');
     await click('#insights [data-tab=velocity]', {ms: 800});
     mark('velocity-shown');
     await park(520, 330, 800);
-    await sleep(5800);
+    await sleep(5200);
     mark('outro');
     await sleep(4000);
   }
@@ -521,9 +521,9 @@ body{width:${OUT.width}px;height:${OUT.height}px;overflow:hidden;font-family:Int
 ${mobile ? '' : '<div id="chrome"><i></i><i></i><i></i><span>Stardust Software Factory</span></div>'}
 <div id="screen"><img id="f"><div class="ripple"></div><div class="ripple"></div><div class="ripple"></div></div>
 <div id="cap"><strong></strong><span></span></div><div id="chips">${CHIPS.map(c => '<i>' + c + '</i>').join('')}<i class="extra">Insights</i></div>
-<div class="card" id="intro"><h1>✨ Stardust${mobile ? '<br>' : ' '}<i>Software Factory</i></h1><p>Follow one task from a one‑line brief to shipped.</p></div>
+<div class="card" id="intro"><h1>✨ Stardust${mobile ? '<br>' : ' '}<i>Software Factory</i></h1><p>Build solo. Ship like a team.</p></div>
 <div class="card" id="chapter"><span class="tag">Also in the Control Room</span><h1>Usage <i>&amp;</i> velocity</h1><p>See where your tokens go${mobile ? ',<br>' : ', '}and how much you ship.</p></div>
-<div class="card" id="outro"><h1>Build solo.<br>Ship like a team.</h1>
+<div class="card" id="outro"><h1>✨ Stardust${mobile ? '<br>' : ' '}<i>Software Factory</i></h1>
 <p class="flow">Brief → Build → Review →${mobile ? '<br>' : ' '}Proof → Approve → Ship</p><p class="repo">Open source · github.com/michaelimas1/software-factory</p></div>
 </div></body>`;
 

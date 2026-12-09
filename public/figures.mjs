@@ -11,9 +11,10 @@ function part(className, ...children) {
 
 const logos = {claude: '/claude.svg', glm: '/glm.svg'};
 /** A smith at an anvil. kind is 'codex', 'claude' or 'glm'; sleeping smiths wait for capacity. */
-export function smith(kind, size, {sleep = false, delay = 0} = {}) {
+/** A worker figure: a smith at the anvil while building, or an inspector with a magnifying glass while reviewing. */
+export function smith(kind, size, {sleep = false, delay = 0, review = false} = {}) {
   const root = document.createElement('span');
-  root.className = 'smith ' + kind + (sleep ? ' sleep' : '');
+  root.className = 'smith ' + kind + (sleep ? ' sleep' : '') + (review ? ' review' : '');
   root.setAttribute('aria-hidden', 'true');
   root.style.setProperty('--u', String(size / 48));
   root.style.setProperty('--delay', delay + 's');
@@ -33,6 +34,7 @@ export function smith(kind, size, {sleep = false, delay = 0} = {}) {
     ...sparks,
     part('body', part('leg'), part('leg'), part('tunic', part('belt'), part('buckle')), part('head', logo),
       part('arm', part('forearm'), part('handle'), part('hammer')), part('rest')),
+    part('glass', part('grip'), part('lens')),
     part('z', 'z'), part('z', 'z')
   );
   return root;
