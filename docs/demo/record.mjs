@@ -240,7 +240,7 @@ async function record() {
 
   async function mobileFlow() {
     mark('rest');
-    await sleep(2800);
+    await sleep(2400);
     mark('type');
     await click('#fab', {ms: 800});
     await page.waitForFunction(() => document.getElementById('task-dialog').open);
@@ -253,37 +253,37 @@ async function record() {
     await page.waitForFunction(() => !document.getElementById('task-dialog').open);
     mark('queued');
     await park(200, 640);
-    await sleep(3300);
+    await sleep(2600);
     mark('building');
     await stepTo('building');
-    await sleep(3000);
+    await sleep(2300);
     mark('review');
     await stepTo('review');
-    await sleep(3000);
+    await sleep(2200);
     mark('needs');
     await stepTo('needs');
-    await sleep(2400);
+    await sleep(1900);
     mark('open');
     await click(rowFor('One Connect'), {ms: 900});
     await page.waitForFunction(() => document.getElementById('detail-sheet').open);
     await park(330, 300, 600);
-    await sleep(1900);
+    await sleep(1400);
     await page.evaluate(() => document.getElementById('sheet-body').scrollTo({top: 9999, behavior: 'smooth'}));
     await sleep(900);
     mark('proof');
     await click('#sheet-body .sides button[data-side=before]', {ms: 700});
     await park(330, 260, 500);
-    await sleep(2300);
+    await sleep(1600);
     await click('#sheet-body .sides button[data-side=after]', {ms: 650});
     await park(330, 260, 500);
-    await sleep(2300);
+    await sleep(1600);
     await page.evaluate(() => document.querySelector('#sheet-body .stage-thumbs').scrollIntoView({block: 'end', behavior: 'smooth'}));
     await sleep(700);
     await click('#sheet-body .stage-thumbs button >> nth=1', {ms: 650});
     await page.waitForSelector('#sheet-body .stage-main video', {state: 'attached'});
     await playProof('#sheet-body');
     await park(330, 230, 600);
-    await sleep(3700);
+    await sleep(2600);
     mark('approve');
     await click('#sheet-actions .btn.primary', {ms: 800});
     // With nothing else to review the sheet slides away by itself; otherwise close it to return to the floor.
@@ -291,25 +291,25 @@ async function record() {
     const closed = () => page.waitForFunction(() => !document.getElementById('detail-sheet').open, null, {timeout: 1500});
     await closed().catch(async () => { await click('#detail-sheet .sheet-close', {ms: 600}); await closed(); });
     await park(200, 640);
-    await sleep(1500);
+    await sleep(1100);
     mark('merge');
     await stepTo('merge');
-    await sleep(2100);
+    await sleep(1600);
     mark('done');
     await stepTo('done');
-    await sleep(1400);
+    await sleep(1100);
     await page.evaluate(() => window.scrollTo({top: 9999, behavior: 'smooth'}));
-    await sleep(2800);
+    await sleep(2200);
     // A separate chapter: the usage and velocity sheets.
     mark('insights');
     await page.evaluate(() => window.scrollTo({top: 0, behavior: 'smooth'}));
-    await sleep(2800);
+    await sleep(2200);
     mark('usage');
     await click('#gauge', {ms: 800});
     await page.waitForFunction(() => document.getElementById('insights').open);
     mark('usage-shown');
     await park(200, 640);
-    await sleep(4800);
+    await sleep(3400);
     await page.evaluate(() => document.getElementById('insights').close());
     await sleep(500);
     mark('velocity');
@@ -317,9 +317,9 @@ async function record() {
     await page.waitForFunction(() => document.getElementById('insights').open);
     mark('velocity-shown');
     await park(200, 640);
-    await sleep(5200);
+    await sleep(3800);
     mark('outro');
-    await sleep(4200);
+    await sleep(3400);
   }
 
   if (mobile) {
@@ -327,7 +327,7 @@ async function record() {
   } else {
     // a. rest, under the title card
     mark('rest');
-    await sleep(2800);
+    await sleep(2400);
 
     // b. type a request
     mark('type');
@@ -343,7 +343,7 @@ async function record() {
     await page.waitForSelector('#columns .column:nth-child(1) .card:has-text("One Connect")');
     mark('queued');
     await park(640, 560, 1000);
-    await sleep(3300);
+    await sleep(2600);
 
     // c. building, then second-agent review, then needs you
     mark('building');
@@ -351,16 +351,16 @@ async function record() {
       await stepTo('building');
       await landed(1, 'One Connect');
     });
-    await sleep(2600);
+    await sleep(2000);
     mark('review');
     await stepTo('review');
-    await sleep(3000);
+    await sleep(2200);
     mark('needs');
     await withSpeed('crane', async () => {
       await stepTo('needs');
       await landed(2, 'One Connect');
     });
-    await sleep(1600);
+    await sleep(1300);
 
     // d. open the review and look at the proof
     mark('open');
@@ -368,24 +368,24 @@ async function record() {
     await click('#chips .chip:has-text("need you")', {ms: 1000});
     await page.waitForSelector('#panel-body .proof-stage');
     await park(452, 640, 800);
-    await sleep(2300);
+    await sleep(1600);
     mark('proof');
     // Proof is shown large in the sidebar: Before, then After, then the recording, all in place.
     await page.evaluate(() => document.querySelector('#panel-body').scrollTo({top: 9999, behavior: 'smooth'}));
     await sleep(900);
     await click('#panel-body .sides button[data-side=before]', {ms: 750});
     await park(452, 640, 600);
-    await sleep(2100);
+    await sleep(1500);
     await click('#panel-body .sides button[data-side=after]', {ms: 700});
     await park(452, 640, 600);
-    await sleep(2100);
+    await sleep(1500);
     await page.evaluate(() => document.querySelector('#panel-body .stage-thumbs').scrollIntoView({block: 'end', behavior: 'smooth'}));
     await sleep(700);
     await click('#panel-body .stage-thumbs button >> nth=1', {ms: 700});
     await page.waitForSelector('#panel-body .stage-main video', {state: 'attached', timeout: 5000}).catch(async e => { await page.screenshot({path: scratch + '/failure.png'}); throw e; });
     await playProof('#panel-body');
     await park(452, 640, 700);
-    await sleep(3900);
+    await sleep(2600);
 
     // e. approve; it merges after CI
     mark('approve');
@@ -396,12 +396,12 @@ async function record() {
       await landed(3, 'One Connect');
     });
     await playProof('#panel-body');
-    await sleep(1600);
+    await sleep(1200);
     mark('merge');
     await stepTo('merge');
     await sleep(300);
     await playProof('#panel-body');
-    await sleep(1500);
+    await sleep(1100);
     mark('done');
     await withSpeed('crane', async () => {
       await stepTo('done');
@@ -411,24 +411,24 @@ async function record() {
     });
     await playProof('#panel-body');
     await park(560, 600, 900);
-    await sleep(3000);
+    await sleep(2400);
 
     // f. a separate chapter: usage and velocity
     mark('insights');
-    await sleep(2800);
+    await sleep(2200);
     mark('usage');
     await click('#dock-codex', {ms: 900});
     await page.waitForSelector('#insights[open]');
     mark('usage-shown');
     await park(520, 330, 800);
-    await sleep(4800);
+    await sleep(3400);
     mark('velocity');
     await click('#insights [data-tab=velocity]', {ms: 800});
     mark('velocity-shown');
     await park(520, 330, 800);
-    await sleep(5200);
+    await sleep(3800);
     mark('outro');
-    await sleep(4000);
+    await sleep(3400);
   }
   mark('end');
   const endedAt = now();
@@ -446,10 +446,10 @@ async function record() {
 // Captions read as narration, not UI: centred under the screen, with the trip's progress beside them.
 const CHIPS = ['Brief', 'Build', 'Review', 'Proof', 'Approve', 'Ship'];
 const STEPS = [
-  {at: 'type', chip: 0, title: '✍️ Describe a task', sub: 'One line is enough.'},
+  {at: 'type', chip: 0, title: '✍️ Describe a task', sub: "If anything's unclear, the agent asks."},
   {at: 'queued', chip: 0, title: '📥 It joins the queue', sub: 'The runner on your Mac picks it up.'},
   {at: 'building', chip: 1, title: '🛠️ A builder agent takes it', sub: 'Sonnet was chosen based on task complexity and tokens left.'},
-  {at: 'review', chip: 2, title: '🔍 A second agent reviews it', sub: 'Codex, a different model, double-checks the work.'},
+  {at: 'review', chip: 2, title: '🔍 A second look', sub: 'Another agent may review the work.'},
   {at: 'needs', chip: 3, title: '🙋 Your turn', sub: 'Nothing merges without you. Leave a comment and the agent fixes it.'},
   {at: 'open', chip: 3, title: '🖼️ Check the proof', sub: 'Screenshots and a recording of the change.'},
   {at: 'approve', chip: 4, title: '✅ Approve', sub: 'It merges once CI passes.'},
