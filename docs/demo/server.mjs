@@ -70,15 +70,15 @@ export function createDemo({port = 4173, rich = false} = {}) {
     // Each scene is the board as it looks at that moment; earlier scenes' data is carried along.
     if (target >= SCENES.indexOf('building')) {
       task.status = 'In Progress';
-      task.platform = 'GLM';
-      task.worker = {provider: 'glm'};
-      task.updatedAt = iso(now);
-      if (SCENES.indexOf(scene) < SCENES.indexOf('building')) addRoute(task, 'glm', 'build', 'Routine build · GLM', 4);
-    }
-    if (target >= SCENES.indexOf('review')) {
       task.platform = 'Claude Code';
       task.worker = {provider: 'claudeAgent'};
-      if (SCENES.indexOf(scene) < SCENES.indexOf('review')) addRoute(task, 'claude', 'review', 'Second reviewer', 1);
+      task.updatedAt = iso(now);
+      if (SCENES.indexOf(scene) < SCENES.indexOf('building')) addRoute(task, 'claude', 'build', 'Build · Claude Sonnet', 4);
+    }
+    if (target >= SCENES.indexOf('review')) {
+      // A different model reviews than the one that built it; the task keeps crediting its builder.
+      task.worker = {provider: 'codex'};
+      if (SCENES.indexOf(scene) < SCENES.indexOf('review')) addRoute(task, 'codex', 'review', 'Second reviewer · a different model', 1);
     }
     if (target >= SCENES.indexOf('needs')) {
       task.status = 'Awaiting Approval';
@@ -111,7 +111,7 @@ export function createDemo({port = 4173, rich = false} = {}) {
     const now = Date.now();
     return {
       synced: iso(now), usage: extra.usage, prs: [], attention: [], projects, tasks: board.tasks, routes: board.routes,
-      limits: usageFor(now, {glm: SCENES.indexOf(scene) >= SCENES.indexOf('review') ? 0.18 : 0, claude: SCENES.indexOf(scene) >= SCENES.indexOf('needs') ? 4 : 0})
+      limits: usageFor(now, {claude: SCENES.indexOf(scene) >= SCENES.indexOf('review') ? 4 : 0, codex: SCENES.indexOf(scene) >= SCENES.indexOf('needs') ? 3 : 0})
     };
   }
 

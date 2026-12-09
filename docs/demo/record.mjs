@@ -1,5 +1,6 @@
-// Records the Control Room hero demo: real UI + fake API + injected cursor, captured as a CDP screencast.
-//   node record.mjs [--mobile] [--keep]
+// Records the Control Room hero demo: real UI + fake API + injected cursor, captured as a CDP screencast,
+// then composes the final cut with step captions, title cards and camera moves.
+//   node record.mjs [--mobile] [--render]
 import {chromium} from 'playwright-core';
 import ffmpegPath from 'ffmpeg-static';
 import {spawn} from 'node:child_process';
@@ -12,16 +13,13 @@ import {DEMO_TIME_ZONE} from './fixtures.mjs';
 const here = fileURLToPath(new URL('.', import.meta.url));
 const assets = fileURLToPath(new URL('../assets/', import.meta.url));
 const scratch = process.env.DEMO_TMP || (await import('node:os')).tmpdir() + '/stardust-factory-demo';
-const frameDir = scratch + '/frames';
+const frameDir = scratch + (process.argv.includes('--mobile') ? '/frames-mobile' : '/frames');
 const mobile = process.argv.includes('--mobile');
 const VIEW = mobile ? {width: 390, height: 844} : {width: 1440, height: 900};
 const SCALE = mobile ? 3 : 2;
-// Playback speed per labelled stretch. The crane takes 4.3 s per move in the product; we fast-forward the waits.
-const FACTORS = {
-  rest: {mp4: 1, gif: 3}, type: {mp4: 1.7, gif: 6}, crane: {mp4: 3, gif: 5.5}, read: {mp4: 1.5, gif: 2.5},
-  proof: {mp4: 1.4, gif: 4}, hold: {mp4: 1, gif: 1.7}, wait: {mp4: 1.15, gif: 3.4}, beforehold: {mp4: 1, gif: 1.5}, afterhold: {mp4: 1, gif: 1.5}, video: {mp4: 1, gif: 1.5}, other: {mp4: 1.25, gif: 2.3}
-};
-
+// Playback speed per labelled stretch (1 = real time). The crane takes 4.3 s per move in the product, so it runs a bit faster.
+const FACTORS = {crane: 1.35};
+const FPS = 30;
 // ---------- Deterministic "human" randomness ----------
 let seed = 20261205;
 const random = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -37,6 +35,27 @@ const pageInit = () => {
   document.addEventListener('click', event => {
     if (event.target.closest?.('#composer [value=approve]')) setTimeout(() => document.getElementById('task-popup').close(), 160);
   }, true);
+  // The viewer plays the proof recording; when the panel redraws, it keeps playing instead of flashing paused controls.
+  new MutationObserver(() => document.querySelectorAll('.stage-main video').forEach(video => {
+    if (video.dataset.demoPlay) return;
+    // Playing with the pointer away looks the same as hidden controls; hiding them also skips the paused overlay while it loads.
+    video.dataset.demoPlay = '1'; video.muted = true; video.loop = true; video.controls = false;
+    video.play().catch(() => {});
+  })).observe(document, {childList: true, subtree: true});
+  // Where the hero task sits on screen, for the pulses drawn in the final cut. Null while the crane carries it.
+  window.__track = [];
+  const watch = () => {
+    if (window.__hero) {
+      const node = [...document.querySelectorAll('#columns .card, #floor .row')]
+        .find(n => n.textContent.includes(window.__hero) && n.getClientRects().length && getComputedStyle(n).visibility !== 'hidden');
+      const r = node?.getBoundingClientRect();
+      const value = r ? [r.x, r.y, r.width, r.height].map(v => Math.round(v * 2) / 2) : null;
+      const last = window.__track.at(-1);
+      if (!last || JSON.stringify(last[1]) !== JSON.stringify(value)) window.__track.push([Date.now() / 1000, value]);
+    }
+    requestAnimationFrame(watch);
+  };
+  requestAnimationFrame(watch);
   const build = () => {
     const root = document.createElement('div');
     root.setAttribute('popover', 'manual');
@@ -48,6 +67,7 @@ const pageInit = () => {
         : '<svg width="24" height="30" viewBox="0 0 24 30"><path d="M3 2 L3 22 L8.2 17.4 L11.8 25.6 L15.4 24 L11.9 16 L19 15.6 Z" fill="#fff" stroke="#15131c" stroke-width="1.7" stroke-linejoin="round"/></svg></div>');
     document.body.append(root);
     const cursor = root.querySelector('#__cursor');
+    cursor.style.transition = 'opacity .3s';
     let x = -50, y = -50;
     const promote = () => { try { root.hidePopover(); } catch {} try { root.showPopover(); } catch {} };
     const place = (nx, ny, scale = 1) => { x = nx; y = ny; cursor.style.transform = 'translate(' + (nx - 3) + 'px,' + (ny - 2) + 'px) scale(' + scale + ')'; };
@@ -56,7 +76,9 @@ const pageInit = () => {
     promote();
     window.__c = {
       place: (nx, ny) => { place(nx, ny); promote(); },
+      hide() { cursor.style.opacity = 0; },
       moveTo(tx, ty, ms) {
+        cursor.style.opacity = 1;
         const sx = x, sy = y, dist = Math.hypot(tx - sx, ty - sy);
         // A gentle arc, always bowing the same way for a given pair of points, like a wrist pivot.
         const bow = Math.min(60, dist * 0.12) * (tx > sx ? -1 : 1);
@@ -108,11 +130,12 @@ const probe = file => new Promise(resolve => {
 async function record() {
   await fs.rm(frameDir, {recursive: true, force: true});
   await fs.mkdir(frameDir, {recursive: true});
-  const demo = createDemo();
+  // A month of shipped work and a week of token use, so the usage and velocity charts have something to show.
+  const demo = createDemo({rich: true});
   // A fixed port keeps the task link shown in the panel stable between recordings.
   await new Promise(resolve => demo.server.once('error', () => demo.server.listen(0, '127.0.0.1', resolve)).listen(4173, '127.0.0.1', resolve));
   const base = 'http://127.0.0.1:' + demo.server.address().port;
-  const browser = await chromium.launch({channel: 'chrome', headless: true, args: ['--hide-scrollbars', '--autoplay-policy=no-user-gesture-required', '--font-render-hinting=none']});
+  const browser = await chromium.launch({channel: 'chrome', headless: true, args: ['--force-device-scale-factor=' + SCALE, '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required', '--font-render-hinting=none']});
   const context = await browser.newContext({viewport: VIEW, deviceScaleFactor: SCALE, timezoneId: DEMO_TIME_ZONE, locale: 'en-US',
     colorScheme: 'dark', isMobile: mobile, hasTouch: mobile});
   await context.addInitScript(pageInit);
@@ -177,7 +200,7 @@ async function record() {
   }
   // Typed inside the page so the rhythm is not stretched by DevTools round trips while the screencast runs.
   async function type(text) {
-    const delays = [...text].map(char => (char === ' ' ? 60 : 24) + random() * 22);
+    const delays = [...text].map(char => (char === ' ' ? 95 : 42) + random() * 34);
     await page.evaluate(async ([text, delays]) => {
       const field = document.activeElement;
       for (let i = 0; i < text.length; i++) {
@@ -196,149 +219,214 @@ async function record() {
     throw error;
   });
   const TITLE = 'One Connect button per app on the connect screen';
+  await page.evaluate(title => { window.__hero = title; }, TITLE);
   const heroCard = () => page.locator('#columns .card', {hasText: TITLE});
 
   const stepTo = async scene => { await fetch(base + '/__demo/goto?scene=' + scene); await refresh(); };
   const rowFor = text => page.locator('#floor .row', {hasText: text});
 
+  // Moves the pointer off the content so it never sits on text or wakes the video controls.
+  // On a phone there is no pointer between taps, so the touch marker fades out instead.
+  const park = (x, y, ms = 700) => mobile ? page.evaluate(() => window.__c.hide())
+    : page.evaluate(([px, py, d]) => window.__c.moveTo(px, py, d), [x, y, ms]).then(() => page.mouse.move(x, y));
+  const playProof = scope => page.evaluate(scope => {
+    const video = document.querySelector(scope + ' .stage-main video');
+    if (!video) return;
+    video.muted = true; video.loop = true;
+    return video.play().catch(() => {});
+  }, scope);
+
   async function mobileFlow() {
     mark('rest');
-    await withSpeed('rest', () => sleep(1400));
+    await sleep(3200);
     mark('type');
-    await click('#fab', {ms: 700});
+    await click('#fab', {ms: 800});
     await page.waitForFunction(() => document.getElementById('task-dialog').open);
-    await sleep(500);
+    await sleep(900);
     await withSpeed('type', () => type(TITLE));
-    await sleep(350);
-    await click('#task-projects button:has-text("Spaces")', {ms: 500});
-    await sleep(300);
-    await click('#task-form [type=submit]', {ms: 500});
+    await sleep(900);
+    await click('#task-projects button:has-text("Spaces")', {ms: 650});
+    await sleep(800);
+    await click('#task-form [type=submit]', {ms: 650});
     await page.waitForFunction(() => !document.getElementById('task-dialog').open);
     mark('queued');
-    await withSpeed('wait', () => sleep(1300));
+    await park(200, 640);
+    await sleep(3800);
     mark('building');
     await stepTo('building');
-    await withSpeed('wait', () => sleep(1700));
+    await sleep(3400);
     mark('review');
     await stepTo('review');
-    await withSpeed('wait', () => sleep(1700));
+    await sleep(3400);
     mark('needs');
     await stepTo('needs');
-    await withSpeed('wait', () => sleep(1500));
+    await sleep(2800);
     mark('open');
-    await click(rowFor('One Connect'), {ms: 800});
+    await click(rowFor('One Connect'), {ms: 900});
     await page.waitForFunction(() => document.getElementById('detail-sheet').open);
-    await withSpeed('read', () => sleep(1100));
+    await park(330, 300, 600);
+    await sleep(2200);
     await page.evaluate(() => document.getElementById('sheet-body').scrollTo({top: 9999, behavior: 'smooth'}));
-    await sleep(600);
+    await sleep(900);
     mark('proof');
-    await click('#sheet-body .sides button[data-side=before]', {ms: 600});
-    await withSpeed('beforehold', () => sleep(1200));
-    await click('#sheet-body .sides button[data-side=after]', {ms: 550});
-    await withSpeed('afterhold', () => sleep(1500));
+    await click('#sheet-body .sides button[data-side=before]', {ms: 700});
+    await park(330, 260, 500);
+    await sleep(2600);
+    await click('#sheet-body .sides button[data-side=after]', {ms: 650});
+    await park(330, 260, 500);
+    await sleep(2600);
     await page.evaluate(() => document.querySelector('#sheet-body .stage-thumbs').scrollIntoView({block: 'end', behavior: 'smooth'}));
-    await sleep(500);
-    await click('#sheet-body .stage-thumbs button >> nth=1', {ms: 550});
+    await sleep(700);
+    await click('#sheet-body .stage-thumbs button >> nth=1', {ms: 650});
     await page.waitForSelector('#sheet-body .stage-main video', {state: 'attached'});
-    await page.evaluate(() => { const v = document.querySelector('.stage-main video'); v.muted = true; return v.play().catch(() => {}); });
-    await withSpeed('video', () => sleep(1500));
-    await sleep(300);
+    await playProof('#sheet-body');
+    await park(330, 230, 600);
+    await sleep(4200);
     mark('approve');
-    await click('#sheet-actions .btn.primary', {ms: 700});
-    // The sheet slides away and the next review slides in, as on a real phone; close it to return to the floor.
+    await click('#sheet-actions .btn.primary', {ms: 800});
     // With nothing else to review the sheet slides away by itself; otherwise close it to return to the floor.
-    await withSpeed('wait', () => sleep(900));
+    await sleep(900);
     const closed = () => page.waitForFunction(() => !document.getElementById('detail-sheet').open, null, {timeout: 1500});
     await closed().catch(async () => { await click('#detail-sheet .sheet-close', {ms: 600}); await closed(); });
-    await sleep(1000);
+    await park(200, 640);
+    await sleep(1800);
     mark('merge');
     await stepTo('merge');
-    await sleep(1500);
+    await sleep(2400);
     mark('done');
     await stepTo('done');
-    await sleep(1000);
+    await sleep(1400);
     await page.evaluate(() => window.scrollTo({top: 9999, behavior: 'smooth'}));
-    await sleep(1800);
+    await sleep(3200);
+    // A separate chapter: the usage and velocity sheets.
+    mark('insights');
+    await page.evaluate(() => window.scrollTo({top: 0, behavior: 'smooth'}));
+    await sleep(2800);
+    mark('usage');
+    await click('#gauge', {ms: 800});
+    await page.waitForFunction(() => document.getElementById('insights').open);
+    mark('usage-shown');
+    await park(200, 640);
+    await sleep(5400);
+    await page.evaluate(() => document.getElementById('insights').close());
+    await sleep(500);
+    mark('velocity');
+    await click('#rocket', {ms: 700});
+    await page.waitForFunction(() => document.getElementById('insights').open);
+    mark('velocity-shown');
+    await park(200, 640);
+    await sleep(5800);
+    mark('outro');
+    await sleep(4200);
   }
 
   if (mobile) {
     await mobileFlow();
   } else {
-    // a. rest
-    const FAST_CRANE = 'crane';
+    // a. rest, under the title card
     mark('rest');
-    await withSpeed('rest', () => sleep(1400));
+    await sleep(3200);
 
     // b. type a request
     mark('type');
-    await click('#new-task', {ms: 650});
+    await click('#new-task', {ms: 800});
     await page.waitForSelector('#task-dialog[open]');
-    await sleep(220);
+    await sleep(700);
     await withSpeed('type', () => type(TITLE));
-    await sleep(250);
-    await click('#task-projects button:has-text("Spaces")', {ms: 480});
-    await sleep(220);
-    await click('#task-form [type=submit]', {ms: 480});
+    await sleep(900);
+    await click('#task-projects button:has-text("Spaces")', {ms: 650});
+    await sleep(800);
+    await click('#task-form [type=submit]', {ms: 650});
     await page.waitForFunction(() => !document.getElementById('task-dialog').open);
     await page.waitForSelector('#columns .column:nth-child(1) .card:has-text("One Connect")');
     mark('queued');
-    await sleep(750);
-    await page.evaluate(() => window.__c.moveTo(600, 520, 900));
+    await park(640, 560, 1000);
+    await sleep(3800);
 
     // c. building, then second-agent review, then needs you
     mark('building');
-    await withSpeed(FAST_CRANE, async () => {
+    await withSpeed('crane', async () => {
       await stepTo('building');
       await landed(1, 'One Connect');
     });
-    await sleep(1300);
+    await sleep(3000);
     mark('review');
     await stepTo('review');
-    await sleep(1700);
+    await sleep(3400);
     mark('needs');
-    await withSpeed(FAST_CRANE, async () => {
+    await withSpeed('crane', async () => {
       await stepTo('needs');
       await landed(2, 'One Connect');
     });
-    await sleep(500);
+    await sleep(1600);
 
-    // d. open the card and look at the proof
+    // d. open the review and look at the proof
     mark('open');
     // Nothing else needs review, so the chip opens the panel straight onto the hero's review.
-    await click('#chips .chip:has-text("need you")', {ms: 900});
+    await click('#chips .chip:has-text("need you")', {ms: 1000});
     await page.waitForSelector('#panel-body .proof-stage');
-    await withSpeed('read', () => sleep(1000));
+    await park(452, 640, 800);
+    await sleep(2600);
     mark('proof');
     // Proof is shown large in the sidebar: Before, then After, then the recording, all in place.
     await page.evaluate(() => document.querySelector('#panel-body').scrollTo({top: 9999, behavior: 'smooth'}));
-    await sleep(600);
-    await withSpeed('proof', () => click('#panel-body .sides button[data-side=before]', {ms: 650}));
-    await withSpeed('beforehold', () => sleep(1200));
-    await withSpeed('proof', () => click('#panel-body .sides button[data-side=after]', {ms: 600}));
-    await withSpeed('afterhold', () => sleep(1500));
+    await sleep(900);
+    await click('#panel-body .sides button[data-side=before]', {ms: 750});
+    await park(452, 640, 600);
+    await sleep(2400);
+    await click('#panel-body .sides button[data-side=after]', {ms: 700});
+    await park(452, 640, 600);
+    await sleep(2400);
     await page.evaluate(() => document.querySelector('#panel-body .stage-thumbs').scrollIntoView({block: 'end', behavior: 'smooth'}));
-    await sleep(500);
-    await withSpeed('proof', () => click('#panel-body .stage-thumbs button >> nth=1', {ms: 600}));
+    await sleep(700);
+    await click('#panel-body .stage-thumbs button >> nth=1', {ms: 700});
     await page.waitForSelector('#panel-body .stage-main video', {state: 'attached', timeout: 5000}).catch(async e => { await page.screenshot({path: scratch + '/failure.png'}); throw e; });
-    await page.evaluate(() => { const v = document.querySelector('.stage-main video'); v.muted = true; return v.play().catch(() => {}); });
-    await withSpeed('video', () => sleep(1500));
+    await playProof('#panel-body');
+    await park(452, 640, 700);
+    await sleep(4400);
 
-    // e. approve
+    // e. approve; it merges after CI
     mark('approve');
-    await click('#composer [value=approve]', {ms: 800});
-    await withSpeed(FAST_CRANE, async () => {
+    await click('#composer [value=approve]', {ms: 900});
+    // Leave at once: the panel redraws under the pointer, and a hovered video shows its controls.
+    await park(640, 600, 900);
+    await withSpeed('crane', async () => {
       await landed(3, 'One Connect');
     });
-    await sleep(500);
+    await playProof('#panel-body');
+    await sleep(1600);
+    mark('merge');
     await stepTo('merge');
-    await sleep(900);
+    await sleep(300);
+    await playProof('#panel-body');
+    await sleep(1500);
     mark('done');
-    await withSpeed(FAST_CRANE, async () => {
+    await withSpeed('crane', async () => {
       await stepTo('done');
+      await page.waitForTimeout(150);
+      await playProof('#panel-body');
       await landed(4, 'One Connect');
     });
-    await page.evaluate(() => window.__c.moveTo(610, 620, 900));
-    await withSpeed('hold', () => sleep(1700));
+    await playProof('#panel-body');
+    await park(560, 600, 900);
+    await sleep(3400);
+
+    // f. a separate chapter: usage and velocity
+    mark('insights');
+    await sleep(2800);
+    mark('usage');
+    await click('#dock-codex', {ms: 900});
+    await page.waitForSelector('#insights[open]');
+    mark('usage-shown');
+    await park(520, 330, 800);
+    await sleep(5400);
+    mark('velocity');
+    await click('#insights [data-tab=velocity]', {ms: 800});
+    mark('velocity-shown');
+    await park(520, 330, 800);
+    await sleep(5800);
+    mark('outro');
+    await sleep(4000);
   }
   mark('end');
   const endedAt = now();
@@ -346,57 +434,239 @@ async function record() {
   await sleep(300);
   await writing;
   const errors = await page.evaluate(() => window.__errors);
+  const track = await page.evaluate(() => window.__track);
   await browser.close();
   demo.server.close();
-  return {frames, marks, speeds, startedAt, endedAt, problems: [...problems, ...errors]};
+  return {frames, marks, speeds, startedAt, endedAt, track, problems: [...problems, ...errors]};
 }
 
-// ---------- Rendering ----------
-async function listFile(recording, kind, trims) {
-  const {frames, speeds, startedAt, endedAt} = recording;
-  const lines = [];
-  const lo = trims?.from ?? startedAt, hi = trims?.to ?? endedAt;
-  const factorAt = t => FACTORS[speeds.find(s => t >= s.from && t < s.to)?.label]?.[kind] ?? FACTORS.other[kind];
-  let total = 0;
+// ---------- Story: captions, task pulses and camera, keyed to the marks above ----------
+// Captions read as narration, not UI: centred under the screen, with the trip's progress beside them.
+const CHIPS = ['Brief', 'Build', 'Review', 'Proof', 'Approve', 'Ship'];
+const STEPS = [
+  {at: 'type', chip: 0, title: '✍️ Describe a task', sub: 'One line is enough.'},
+  {at: 'queued', chip: 0, title: '📥 It joins the queue', sub: 'The runner on your Mac picks it up.'},
+  {at: 'building', chip: 1, title: '🛠️ A builder agent takes it', sub: 'Sonnet was chosen based on task complexity and tokens left.'},
+  {at: 'review', chip: 2, title: '🔍 A second agent reviews it', sub: 'Codex, a different model, double-checks the work.'},
+  {at: 'needs', chip: 3, title: '🙋 Your turn', sub: 'Nothing merges without you. Leave a comment and the agent fixes it.'},
+  {at: 'open', chip: 3, title: '🖼️ Check the proof', sub: 'Screenshots and a recording of the change.'},
+  {at: 'approve', chip: 4, title: '✅ Approve', sub: 'It merges once CI passes.'},
+  {at: 'done', chip: 5, title: '🚀 Shipped', sub: 'From one line to a merged change.', until: 'insights'},
+  {at: 'usage-shown', chip: 6, title: '📊 Usage', sub: 'Quota left, and tokens by model.'},
+  {at: 'velocity-shown', chip: 6, title: '📈 Velocity', sub: 'What shipped each day.'}
+];
+// The task is followed with a short ripple each time it lands somewhere new; nothing stays drawn over the UI.
+const PULSES = [{at: 'queued', delay: mobile ? 0.2 : 1.0}, {at: 'building'}, {at: 'needs'}, {at: 'done', delay: mobile ? 3.2 : 0}];
+// Camera rectangles in viewport pixels (16:10). Each one eases in from its mark.
+const WIDE = {x: 0, y: 0, w: 1440};
+const CAMERA = mobile ? [] : [
+  {at: 'type', rect: {x: 250, y: 0, w: 940}},
+  {at: 'queued', rect: WIDE},
+  {at: 'open', rect: {x: 404, y: 158, w: 1036}},
+  {at: 'approve', delay: 1.4, rect: WIDE}
+];
+const OUT = mobile ? {width: 1080, height: 1920} : {width: 1920, height: 1200};
+// Where the recorded screen sits in the output; on the desktop it sits in a plain browser window.
+const SCREEN = mobile ? {x: 184, y: 330, w: 712, h: 1541} : {x: 200, y: 52, w: 1520, h: 950};
+const MOVE = 1.1, FADE = 0.3, PULSE = 1.5;
+
+const composeHtml = () => `<!doctype html><meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<style>
+*{box-sizing:border-box;margin:0}
+body{width:${OUT.width}px;height:${OUT.height}px;overflow:hidden;font-family:Inter,system-ui,sans-serif,'Apple Color Emoji';color:#f4f2fa;-webkit-font-smoothing:antialiased;
+  background:radial-gradient(1400px 900px at 50% ${mobile ? '0%' : '100%'},#2a2140,#0e0d13 72%)}
+#stage{position:absolute;inset:0;overflow:hidden}
+#screen{position:absolute;left:${SCREEN.x}px;top:${SCREEN.y}px;width:${SCREEN.w}px;height:${SCREEN.h}px;overflow:hidden;background:#0e0d13}
+.desk #screen{border-radius:0 0 14px 14px}
+.desk #chrome{position:absolute;left:${SCREEN.x}px;top:${SCREEN.y - 38}px;width:${SCREEN.w}px;height:38px;border-radius:14px 14px 0 0;background:#24202f;
+  display:flex;align-items:center;gap:9px;padding:0 16px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.desk #chrome i{width:13px;height:13px;border-radius:50%;background:#4a4458}
+.desk #chrome span{position:absolute;left:50%;transform:translateX(-50%);color:#8e88a0;font-size:16px;font-weight:500}
+.phone #screen{border-radius:64px;box-shadow:0 0 0 12px #1f1b2b,0 0 0 13px #3a3350,0 40px 90px rgba(0,0,0,.6)}
+#f{position:absolute;left:0;top:0;transform-origin:0 0}
+.ripple{position:absolute;left:0;top:0;opacity:0;border-radius:18px;border:3px solid #cbbfff;box-shadow:0 0 28px rgba(182,165,255,.7),inset 0 0 18px rgba(182,165,255,.35);pointer-events:none}
+#cap{position:absolute;text-align:center;will-change:opacity,transform}
+.desk #cap{left:0;right:0;top:${SCREEN.y + SCREEN.h + 16}px}
+.phone #cap{left:50px;right:50px;top:110px}
+#chips{position:absolute;display:flex;justify-content:center;gap:8px;left:0;right:0}
+.desk #chips{top:${SCREEN.y + SCREEN.h + 152}px}
+.phone #chips{top:40px;gap:6px}
+#chips i{font-style:normal;font-weight:700;border-radius:999px;border:2px solid #3a3350;color:#8e88a0;white-space:nowrap}
+.desk #chips i{font-size:18px;padding:4px 13px}
+.phone #chips i{font-size:23px;padding:6px 12px}
+#chips i.past{color:#cfc6f5;border-color:#4b4166}
+#chips i.now{background:#b6a5ff;border-color:#b6a5ff;color:#15131c}
+#chips i.extra{margin-left:14px}
+#chips i.extra.now{background:#7fd8be;border-color:#7fd8be}
+#chips i.extra.off{display:none}
+#cap strong{display:block;font-weight:800;letter-spacing:-.01em;line-height:1.15;text-shadow:0 2px 14px rgba(0,0,0,.5)}
+#cap span{display:block;color:#d4cee2;font-weight:500;line-height:1.3;text-wrap:balance}
+.desk #cap strong{font-size:52px}.desk #cap span{font-size:30px;margin-top:4px}
+.phone #cap strong{font-size:60px}.phone #cap span{font-size:36px;margin-top:10px}
+.card{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:22px;opacity:0;background:rgba(10,9,14,.86)}
+.card h1{font-weight:800;letter-spacing:-.02em;line-height:1.05}
+.card p,.card h1{text-wrap:balance}
+.card p{color:#d6d1e4;font-weight:500;line-height:1.3}
+.card .flow{color:#b6a5ff;font-weight:700}
+.card .repo{color:#9b96ab;font-weight:500}
+.card .tag{justify-self:center;padding:8px 22px;border-radius:999px;background:#7fd8be;color:#15131c;font-weight:800}
+.desk .card h1{font-size:84px}.desk .card p{font-size:36px}.desk .card .flow{font-size:34px}.desk .card .repo{font-size:28px}.desk .card .tag{font-size:26px}
+.phone .card{padding:0 70px}
+.phone .card h1{font-size:96px}.phone .card p{font-size:44px}.phone .card .flow{font-size:40px;line-height:1.5}.phone .card .repo{font-size:32px}.phone .card .tag{font-size:32px}
+.card h1 i{font-style:normal;color:#b6a5ff}
+#chapter h1 i{color:#7fd8be}
+</style>
+<body class="${mobile ? 'phone' : 'desk'}"><div id="stage">
+${mobile ? '' : '<div id="chrome"><i></i><i></i><i></i><span>Stardust Software Factory</span></div>'}
+<div id="screen"><img id="f"><div class="ripple"></div><div class="ripple"></div><div class="ripple"></div></div>
+<div id="cap"><strong></strong><span></span></div><div id="chips">${CHIPS.map(c => '<i>' + c + '</i>').join('')}<i class="extra">Insights</i></div>
+<div class="card" id="intro"><h1>✨ Stardust${mobile ? '<br>' : ' '}<i>Software Factory</i></h1><p>Follow one task from a one‑line brief to shipped.</p></div>
+<div class="card" id="chapter"><span class="tag">Also in the Control Room</span><h1>Usage <i>&amp;</i> velocity</h1><p>See where your tokens go${mobile ? ',<br>' : ', '}and how much you ship.</p></div>
+<div class="card" id="outro"><h1>Build solo.<br>Ship like a team.</h1>
+<p class="flow">Brief → Build → Review →${mobile ? '<br>' : ' '}Proof → Approve → Ship</p><p class="repo">Open source · github.com/michaelimas1/software-factory</p></div>
+</div></body>`;
+
+const clamp = v => Math.max(0, Math.min(1, v));
+const ease = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+/** Maps the variable-rate screencast onto a fixed output clock and works out what each output frame shows. */
+function timeline({frames, marks, speeds, startedAt, endedAt, track = []}) {
+  const factorAt = t => FACTORS[speeds.find(s => t >= s.from && t < s.to)?.label] ?? 1;
+  const starts = [];
+  let out = 0;
   frames.forEach((frame, i) => {
-    const next = frames[i + 1]?.t ?? endedAt;
-    const a = Math.max(frame.t, lo), b = Math.min(next, hi);
-    if (b <= a) return;
-    // Slow-motion factors apply per frame; a frame never spans two regimes by more than a few ms.
-    const duration = (b - a) / factorAt(frame.t);
-    total += duration;
-    lines.push("file '" + frame.name + "'", 'duration ' + duration.toFixed(5));
+    const a = Math.max(frame.t, startedAt), b = Math.min(frames[i + 1]?.t ?? endedAt, endedAt);
+    starts.push(out);
+    if (b > a) out += (b - a) / factorAt(frame.t);
   });
-  const last = frames.findLast(frame => frame.t < hi);
-  lines.push("file '" + (last || frames.at(-1)).name + "'");
-  const file = scratch + '/list-' + kind + '.txt';
-  await fs.writeFile(file, lines.join('\n'));
-  return {file, total};
+  const toOut = t => {
+    const i = frames.findLastIndex(frame => frame.t <= t);
+    if (i < 0) return 0;
+    return starts[i] + Math.max(0, t - Math.max(frames[i].t, startedAt)) / factorAt(frames[i].t);
+  };
+  const at = Object.fromEntries(marks.map(m => [m.name, toOut(m.t)]));
+  const real = Object.fromEntries(marks.map(m => [m.name, m.t]));
+  const steps = STEPS.map((step, i) => ({...step, from: at[step.at] + 0.2, to: at[step.until || STEPS[i + 1]?.at || 'outro'] + 0.2}));
+  // A pulse fires when the card lands: the first time it reappears after the crane carried it, or shortly after the mark.
+  const pulses = PULSES.map(pulse => {
+    const from = pulse.at === 'queued' ? real.type : real[pulse.at];
+    const landing = track.find((entry, i) => entry[0] >= from && entry[0] < from + 12 && entry[1] && !track[i - 1]?.[1]);
+    return toOut(landing ? landing[0] + 0.15 : from + 0.6) + (pulse.delay || 0);
+  });
+  const shots = CAMERA.map(shot => ({...shot, from: at[shot.at] + (shot.delay || 0)}));
+  const camera = t => {
+    let rect = WIDE;
+    for (const shot of shots) {
+      if (t < shot.from) break;
+      const k = ease(clamp((t - shot.from) / MOVE));
+      rect = {x: rect.x + (shot.rect.x - rect.x) * k, y: rect.y + (shot.rect.y - rect.y) * k, w: rect.w + (shot.rect.w - rect.w) * k};
+    }
+    return rect;
+  };
+  return {total: out, starts, at, steps, pulses, camera};
+}
+
+/** The caption for an output time: one at a time, each fading out before the next fades in. */
+function captionAt(steps, t) {
+  const step = steps.filter(item => item.from <= t).at(-1);
+  if (!step) return null;
+  const k = clamp((t - step.from) / FADE);
+  return {step, o: Math.min(k, clamp((step.to - t) / FADE)), y: (1 - ease(k)) * 14};
+}
+
+async function compose(recording, only = null) {
+  const {frames, track = []} = recording;
+  const plan = timeline(recording);
+  const outDir = scratch + (only ? '/stills' : '/out') + (mobile ? '-mobile' : '');
+  await fs.rm(outDir, {recursive: true, force: true});
+  await fs.mkdir(outDir, {recursive: true});
+  const htmlFile = scratch + '/compose.html';
+  await fs.writeFile(htmlFile, composeHtml());
+  const browser = await chromium.launch({channel: 'chrome', headless: true, args: ['--allow-file-access-from-files']});
+  const page = await browser.newPage({viewport: OUT, deviceScaleFactor: 1});
+  await page.goto('file://' + htmlFile);
+  await page.evaluate(() => document.fonts.ready);
+  const count = Math.round(plan.total * FPS);
+  const heroAt = t => { let found = null; for (const [when, rect] of track) { if (when > t) break; found = rect; } return found; };
+  const times = only ? only.map(s => Math.round(s * FPS)) : [...Array(count).keys()];
+  let source = 0;
+  for (const n of times) {
+    const t = n / FPS;
+    if (only) source = 0;
+    while (source + 1 < frames.length && plan.starts[source + 1] <= t) source++;
+    const cap = captionAt(plan.steps, t);
+    const fadeCard = (from, to) => clamp((t - from) / 0.6) * clamp((to - t) / 0.6);
+    const intro = 1 - clamp((t - (plan.at.type - 0.7)) / 0.6);
+    const outro = clamp((t - plan.at.outro) / 0.7);
+    const chapter = fadeCard(plan.at.insights + 0.2, plan.at.usage - 0.1);
+    // Three staggered rings grow out from the card and fade.
+    const since = plan.pulses.map(p => t - p).filter(d => d >= 0 && d < PULSE + 0.7).at(-1);
+    const rings = since === undefined ? [] : [0, 0.35, 0.7].map(lag => clamp((since - lag) / PULSE)).map(k => k > 0 && k < 1 ? k : null);
+    await page.evaluate(async ({src, rect, cap, intro, outro, chapter, mobile, hero, rings, screen}) => {
+      const img = document.getElementById('f');
+      if (!img.src.endsWith(src)) { img.src = src; await img.decode(); }
+      // Viewport px to screen px: the phone shows the whole viewport; the desktop shows the camera rectangle.
+      const view = mobile ? {x: 0, y: 0, w: 390} : rect;
+      const k = screen.w / view.w, r = img.naturalWidth / (mobile ? 390 : 1440);
+      img.style.transform = 'scale(' + k / r + ') translate(' + (-view.x * r) + 'px,' + (-view.y * r) + 'px)';
+      const node = document.getElementById('cap');
+      if (cap) {
+        node.querySelector('strong').textContent = cap.title;
+        node.querySelector('span').textContent = cap.sub;
+      }
+      node.style.opacity = cap ? cap.o : 0;
+      node.style.transform = 'translateY(' + (cap ? cap.y : 0) + 'px)';
+      // Progress: earlier stages read as done, the current one is filled; Insights appears only for the bonus chapter.
+      const current = cap ? cap.chip : -1;
+      document.querySelectorAll('#chips i').forEach((chip, i) => {
+        chip.className = (i === 6 ? 'extra' + (current === 6 ? '' : ' off') + ' ' : '') + (i === current ? 'now' : i < current ? 'past' : '');
+      });
+      document.querySelectorAll('.ripple').forEach((ring, i) => {
+        const g = rings[i];
+        if (g == null || !hero) { ring.style.opacity = 0; return; }
+        const grow = 4 + g * 30;
+        Object.assign(ring.style, {opacity: String((1 - g) * 0.95), borderRadius: (16 + grow * 0.6) + 'px',
+          transform: 'translate(' + ((hero[0] - view.x) * k - grow) + 'px,' + ((hero[1] - view.y) * k - grow) + 'px)',
+          width: hero[2] * k + grow * 2 + 'px', height: hero[3] * k + grow * 2 + 'px'});
+      });
+      document.getElementById('intro').style.opacity = intro;
+      document.getElementById('chapter').style.opacity = chapter;
+      document.getElementById('outro').style.opacity = outro;
+    }, {src: frames[source].name, rect: plan.camera(t), cap: cap && {title: cap.step.title, sub: cap.step.sub, chip: cap.step.chip, o: cap.o, y: cap.y},
+      intro, outro, chapter, mobile, hero: heroAt(frames[source].t), rings, screen: SCREEN});
+    await page.screenshot({path: outDir + '/' + (only ? 't' + t.toFixed(1) : String(n).padStart(6, '0')) + '.jpg', type: 'jpeg', quality: 95});
+    if (!only && n % 150 === 0) process.stdout.write('\rcomposed ' + n + '/' + count);
+  }
+  if (only) console.log('marks', JSON.stringify(Object.fromEntries(Object.entries(plan.at).map(([k, v]) => [k, +v.toFixed(1)]))), 'pulses', plan.pulses.map(p => p.toFixed(1)).join(' '));
+  else console.log('\rcomposed', count, 'frames,', plan.total.toFixed(1) + 's');
+  await browser.close();
+  return outDir;
 }
 
 async function render(recording) {
   await fs.mkdir(assets, {recursive: true});
+  const outDir = await compose(recording);
   const suffix = mobile ? '-mobile' : '';
   const mp4 = assets + 'demo' + suffix + '.mp4';
-  const width = VIEW.width * (mobile ? 2 : 1), height = VIEW.height * (mobile ? 2 : 1);
-  const full = await listFile(recording, 'mp4');
-  await ffmpeg(['-f', 'concat', '-safe', '0', '-i', full.file, '-vf',
-    'fps=30,scale=' + width + ':' + height + ':flags=lanczos+accurate_rnd+full_chroma_int:out_color_matrix=bt709:out_range=tv,format=yuv420p',
-    '-c:v', 'libx264', '-preset', 'slow', '-crf', mobile ? '20' : '19', '-profile:v', 'high', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-r', '30', '-movflags', '+faststart', mp4]);
-  console.log('mp4', mp4, full.total.toFixed(1) + 's');
-  const gif = assets + (mobile ? 'demo-mobile.gif' : 'demo.gif');
-  const list = await listFile(recording, 'gif');
+  await ffmpeg(['-framerate', String(FPS), '-i', outDir + '/%06d.jpg', '-vf', 'format=yuv420p',
+    '-c:v', 'libx264', '-preset', 'slow', '-crf', '18', '-profile:v', 'high', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
+    '-r', String(FPS), '-movflags', '+faststart', mp4]);
+  console.log('mp4', mp4);
+  const gif = assets + 'demo' + suffix + '.gif';
   const palette = scratch + '/palette.png';
-  const scaleFilter = mobile ? 'fps=12,scale=360:-2:flags=lanczos' : 'fps=13,scale=1200:-1:flags=lanczos';
-  await ffmpeg(['-f', 'concat', '-safe', '0', '-i', list.file, '-vf', scaleFilter + ',palettegen=stats_mode=diff:max_colors=256', palette]);
-  await ffmpeg(['-f', 'concat', '-safe', '0', '-i', list.file, '-i', palette, '-lavfi',
+  const scaleFilter = mobile ? 'fps=10,scale=360:-2:flags=lanczos' : 'fps=8,scale=880:-2:flags=lanczos';
+  await ffmpeg(['-framerate', String(FPS), '-i', outDir + '/%06d.jpg', '-vf', scaleFilter + ',palettegen=stats_mode=diff:max_colors=256', palette]);
+  await ffmpeg(['-framerate', String(FPS), '-i', outDir + '/%06d.jpg', '-i', palette, '-lavfi',
     scaleFilter + '[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle', '-loop', '0', gif]);
-  console.log('gif', gif, list.total.toFixed(1) + 's');
+  console.log('gif', gif);
 }
 
-const renderOnly = process.argv.includes('--render');
+const renderOnly = process.argv.some(arg => arg === '--render' || arg.startsWith('--stills='));
+// --stills=12,30.5 composes only those output times, to check captions without a full render.
+const stills = process.argv.find(arg => arg.startsWith('--stills='))?.slice(9).split(',').map(Number);
 const recording = renderOnly ? JSON.parse(await fs.readFile(scratch + (mobile ? '/recording-mobile.json' : '/recording.json'), 'utf8')) : await record();
 if (!renderOnly) await fs.writeFile(scratch + (mobile ? '/recording-mobile.json' : '/recording.json'), JSON.stringify(recording, null, 1));
 console.log('frames', recording.frames.length, 'duration', (recording.endedAt - recording.startedAt).toFixed(1) + 's');
 console.log(recording.problems.length ? 'PAGE PROBLEMS:\n' + recording.problems.join('\n') : 'No page errors or warnings.');
-await render(recording);
+if (stills) await compose(recording, stills); else await render(recording);

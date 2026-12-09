@@ -97,10 +97,10 @@ export function baseBoard(now = Date.now()) {
 
   // Building (Codex build, and a Claude Code review pass)
   const triage = makeTask(40, {title: 'Triage tasks before quota-aware dispatch', project: 'Software Factory', status: 'In Progress',
-    platform: 'GLM', worker: {provider: 'glm'}, createdAt: iso(now - 52 * MIN), updatedAt: iso(now - 14 * MIN)});
+    platform: 'Codex', worker: {provider: 'codex'}, createdAt: iso(now - 52 * MIN), updatedAt: iso(now - 14 * MIN)});
   triage.conversation = request(triage, 'Estimate each task before dispatch so the router can pick a worker with enough quota.', triage.createdAt);
   tasks.push(triage);
-  route(triage, 'glm', 'build', 1, 14, 'Routine build · GLM');
+  route(triage, 'codex', 'build', 1, 14, 'Build · standard model');
 
   const about = makeTask(39, {title: 'Hide the About page until it has content', project: 'Spaces', status: 'In Progress',
     platform: 'Claude Code', worker: {provider: 'claudeAgent'}, createdAt: iso(now - 71 * MIN), updatedAt: iso(now - 7 * MIN)});

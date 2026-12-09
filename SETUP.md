@@ -9,6 +9,7 @@ Instructions for coding agents that set up, operate, or change Software Factory 
 - Never print, copy, or commit `~/.software-factory/local/local-token` or any credential.
 - Ask before you run a command that signs the user in (`gh auth login`, Codex or Claude Code login). Those are interactive and belong to the user.
 - New installs keep tasks in local SQLite on the Mac.
+- The local Control Room opens only on the Mac. If the user wants to use Factory from a phone, follow [docs/hosting.md](docs/hosting.md) instead.
 
 ## Set up
 

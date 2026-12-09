@@ -265,8 +265,8 @@ dialog[open]{animation:p2In .2s ease-out}
 .bars button[aria-pressed=true]{background:#ffffff0d}
 .bars button:focus-visible{outline:2px solid var(--violet)}
 .stack{display:flex;flex-direction:column-reverse;width:100%;max-width:28px}
-.stack.boxes{gap:2px;max-width:34px}
-.stack.boxes i{height:40px;border-radius:3px}
+.stack.boxes{gap:2px;max-width:34px;flex:none}
+.stack.boxes i{flex:1 1 0;min-height:3px;border-radius:3px}
 .stack i{display:block}
 .bars span{font:500 10px var(--mono);color:var(--muted)}
 .legend{display:flex;flex-wrap:wrap;gap:4px 12px;color:var(--quiet);font-size:11px}
@@ -466,9 +466,8 @@ dialog[open]{animation:p2In .2s ease-out}
   .tabs button[role=tab],.tabs .hint{display:none}
   .tabs .sheet-close{display:grid;margin-left:auto}
   .insight-body{padding:6px 16px calc(24px + env(safe-area-inset-bottom))}
-  .insight-grid.tokens,.insight-grid.velocity{grid-template-columns:1fr;height:auto}
+  .insight-grid.tokens,.insight-grid.tokens.has-glm,.insight-grid.velocity{grid-template-columns:1fr;height:auto}
   .routes li{grid-template-columns:1fr 1fr;gap:4px 10px}
-  .stack.boxes i{height:30px}
   dialog.detail-sheet{top:54px;height:auto}
   dialog.detail-sheet[open]{display:flex;flex-direction:column}
   dialog.detail-sheet.fly-right{transform:translateX(110%);opacity:0;transition:transform .35s cubic-bezier(.5,0,.7,.4),opacity .35s}
@@ -541,7 +540,7 @@ dialog[open]{animation:p2In .2s ease-out}
   .window small{font-size:12px}
   .insight-grid.velocity .card-box{padding:0;border:0;background:none}
   .insight-grid.velocity .switch{display:none}
-  .insight-grid.velocity .bars{min-height:120px;flex:none;height:120px}
+  .insight-grid.velocity .bars{min-height:150px;flex:none;height:150px}
 }
 dialog:focus-visible{outline:0}
 @media (max-width:1023px){
@@ -592,6 +591,10 @@ dialog:focus-visible{outline:0}
   .panel .sides button{height:34px;font-size:.875rem}
   .composer-actions{flex-wrap:wrap}
   .composer-actions .btn{min-height:42px;font-size:.875rem}
+  /* The sidebar is too narrow for three buttons in a row: Approve gets its own row, the other two share the next. */
+  .composer-actions .btn.primary{flex:1 0 100%}
+  .composer-actions .btn:not(.primary){flex:1 1 0}
+  .task-popup .composer-actions .btn{flex:none}
   .dock-name strong{font-size:.9375rem}
   .dock-name span,.window-row,.velocity-today span,.velocity-week{font-size:.8125rem}
   .window-row{grid-template-columns:52px minmax(0,1fr) 108px}
@@ -621,7 +624,7 @@ dialog:focus-visible{outline:0}
 .row-fig .waiting{width:22px;height:22px;margin:0}
 @keyframes fxSpin{to{transform:rotate(360deg)}}
 .row.errored{border-color:var(--red-edge);box-shadow:inset 3px 0 0 var(--red)}
-.toasts{position:fixed;left:50%;bottom:104px;transform:translateX(-50%);z-index:70;display:flex;flex-direction:column-reverse;gap:6px;align-items:center;pointer-events:none;max-width:calc(100% - 32px)}
+.toasts{position:fixed;left:50%;bottom:118px;transform:translateX(-50%);z-index:70;display:flex;flex-direction:column-reverse;gap:6px;align-items:center;pointer-events:none;max-width:calc(100% - 32px)}
 .toast-item{max-width:100%;padding:7px 12px;border-radius:9px;background:var(--surface);border:1px solid var(--edge5);border-left:3px solid var(--c,var(--violet));color:var(--ink);font:600 13px/1.3 var(--sans);box-shadow:0 8px 24px #0009;animation:p2In .25s ease-out;transition:opacity .3s,transform .3s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .toast-item.out{opacity:0;transform:translateY(6px)}
 @media (max-width:1023px){
@@ -640,3 +643,4 @@ dialog:focus-visible{outline:0}
 .stage-thumbs img{width:100%;height:100%;object-fit:cover}
 .stage-caption{color:var(--quiet);font-size:.75rem}
 @keyframes fxFade{from{opacity:0}to{opacity:1}}
+.stage-main.kept{animation:none}

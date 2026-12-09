@@ -436,6 +436,9 @@ function proofNodes(entries, visible = entries) {
   return [grid];
 }
 
+// The container detail() is drawing into. A redraw keeps the same proof in place instead of fading it in again or restarting its video.
+let detailHost = null;
+
 /** The selected proof, large and in place: image or looping muted video, with thumbnails to pick another. */
 function proofStage(entries, visible, id) {
   const media = visible.filter(({block}) => block.kind !== 'text');
@@ -444,8 +447,12 @@ function proofStage(entries, visible, id) {
   const index = Math.min(ui.pick, media.length - 1);
   const {block} = media[index];
   const all = entries.filter(({block}) => block.kind !== 'text');
+  const key = id + '|' + index + '|' + block.src;
+  const shown = [...(detailHost?.querySelectorAll('.stage-main') || [])].find(node => node.dataset.key === key);
   let main;
-  if (block.kind === 'video') {
+  if (block.kind === 'video' && shown) {
+    main = shown;
+  } else if (block.kind === 'video') {
     main = el('div', '', 'stage-main');
     const video = el('video');
     video.src = block.src;
@@ -473,6 +480,8 @@ function proofStage(entries, visible, id) {
     main.type = 'button';
     main.onclick = () => openProof(all, media[index]);
   }
+  main.dataset.key = key;
+  main.classList.toggle('kept', Boolean(shown));
   const stage = el('div', '', 'proof-stage');
   stage.append(main, el('span', proofLabel(block), 'stage-caption'));
   // After the user switches side or picks another proof, bring the stage into view in its scroll area.
@@ -759,6 +768,7 @@ function drawPanel() {
   $('panel-pos').textContent = task?.station === 'needs' ? (list.indexOf(task) + 1) + ' of ' + list.length : '';
   const body = $('panel-body');
   const scroll = task?.key === panelKey ? body.scrollTop : 0;
+  detailHost = body;
   if (task) body.replaceChildren(...detail(task));
   else body.replaceChildren(el('p', snapshot?.synced ? (taskReference() ? 'This task is unavailable.' : 'Pick a card with the arrow keys or click one.') : 'Waiting for the first runner sync.', 'quiet'));
   body.scrollTop = scroll;
@@ -947,6 +957,8 @@ function velocityView() {
   bars.style.setProperty('--n', data.keys.length);
   bars.setAttribute('role', 'group');
   bars.setAttribute('aria-label', 'Completed work by ' + (ui.period === 'weekly' ? 'week' : 'day'));
+  // Boxes keep their full size until the busiest day would overflow the chart, then every column shrinks evenly.
+  const most = Math.max(1, ...data.keys.map(key => data.byKey.get(key).length));
   for (const key of data.keys) {
     const items = data.byKey.get(key);
     const button = el('button');
@@ -954,6 +966,7 @@ function velocityView() {
     button.setAttribute('aria-pressed', String(key === ui.velocityDate));
     button.setAttribute('aria-label', (ui.period === 'weekly' ? 'Week of ' : '') + labelDate(key) + ', ' + items.length + ' completed');
     const stack = el('div', '', 'stack boxes');
+    stack.style.height = 'min(' + items.length * 42 + 'px, (100% - 18px) * ' + (items.length / most).toFixed(4) + ')';
     for (const task of items) {
       const box = el('i');
       box.style.background = colors[data.projects.indexOf(task.project)];
@@ -1180,6 +1193,7 @@ function drawSheet() {
   const body = $('sheet-body');
   const scroll = body.dataset.key === task.key ? body.scrollTop : 0;
   const draft = body.dataset.key === task.key ? $('sheet-reply')?.value : undefined;
+  detailHost = body;
   body.replaceChildren(...detail(task));
   body.dataset.key = task.key;
   body.scrollTop = scroll;
@@ -1540,7 +1554,8 @@ let toastOffset;
 function showToast(text, color) {
   const box = $('toasts');
   const phone = !desktop.matches;
-  if (phone) box.style.top = ($('lamps').getBoundingClientRect().top + 2) + 'px';
+  // On a phone, toasts sit just under the sticky header so the stage counters they announce stay visible.
+  if (phone) box.style.top = ($('lamps').getBoundingClientRect().bottom + 14) + 'px';
   else box.style.top = '';
   const node = el('div', text, 'toast-item');
   if (color) node.style.setProperty('--c', color);
