@@ -97,7 +97,7 @@ Follow [SETUP.md](SETUP.md).
 <br>
 
 ```sh
-git clone https://github.com/michaelimas1/software-factory.git
+git clone https://github.com/stardust-builders/software-factory.git
 cd software-factory
 python3 runner/install.py --repo OWNER/REPO
 ```
