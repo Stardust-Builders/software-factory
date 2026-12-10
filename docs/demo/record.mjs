@@ -572,7 +572,7 @@ ${mobile ? '' : '<div id="chrome"><i></i><i></i><i></i><span>Stardust Software F
 <div class="card" id="chapter"><span class="tag">Also in the Control Room</span><h1>Usage <i>&amp;</i> velocity</h1><p>See where your tokens go${vertical ? ',<br>' : ', '}and how much you ship.</p></div>
 <div class="card" id="pocket"><span class="tag">Also on your phone</span><h1>Ship <i>from anywhere</i></h1><p>Hosted mode puts the Control Room in your pocket.</p></div>
 <div class="card" id="outro"><h1>✨ Stardust${vertical ? '<br>' : ' '}<i>Software Factory</i></h1>
-<p class="flow">Brief → Build → Review →${vertical ? '<br>' : ' '}Proof → Approve → Ship</p><p class="repo">Open source · github.com/stardust-builders/software-factory</p></div>
+<p class="flow">Brief → Build → Review →${vertical ? '<br>' : ' '}Proof → Approve → Ship</p><p class="repo">Open source · github.com/stardust-builders/stardust-factory</p></div>
 </div></body>`;
 
 const clamp = v => Math.max(0, Math.min(1, v));
